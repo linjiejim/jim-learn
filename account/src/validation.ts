@@ -1,6 +1,7 @@
 export const USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}$/
-export const LESSON_KEY_RE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,60}$/
-const MAX_LESSONS = 200
+/** Progress item keys are per site; Ohmwork uses "<chapter>/<lesson>". */
+export const ITEM_KEY_RE = /^[a-z0-9][a-z0-9._/-]{0,127}$/
+export const MAX_ITEMS = 1000
 
 export function validateUsername(raw: unknown): { ok: true; display: string; key: string } | { ok: false; error: string } {
   if (typeof raw !== "string") return { ok: false, error: "请输入用户名" }
@@ -34,8 +35,8 @@ export function sanitizeDoneMap(input: unknown, now = Date.now()): Record<string
   const out: Record<string, number> = {}
   let count = 0
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
-    if (count >= MAX_LESSONS) break
-    if (!LESSON_KEY_RE.test(k)) continue
+    if (count >= MAX_ITEMS) break
+    if (!ITEM_KEY_RE.test(k)) continue
     out[k] = sanitizeTimestamp(v, now)
     count++
   }
@@ -47,8 +48,8 @@ export function sanitizeProgressChanges(input: unknown, now = Date.now()): Recor
   const out: Record<string, number | null> = {}
   let count = 0
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
-    if (count >= MAX_LESSONS) break
-    if (!LESSON_KEY_RE.test(k)) continue
+    if (count >= MAX_ITEMS) break
+    if (!ITEM_KEY_RE.test(k)) continue
     if (v === null) {
       out[k] = null
       count++
@@ -58,22 +59,4 @@ export function sanitizeProgressChanges(input: unknown, now = Date.now()): Recor
     }
   }
   return out
-}
-
-/** Only allow same-origin relative paths so OAuth redirects cannot be abused as open redirects. */
-export function sanitizeReturnTo(raw: string | null | undefined): string {
-  if (!raw || typeof raw !== "string") return "/"
-  const trimmed = raw.trim()
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || /[\r\n\\]/.test(trimmed)) return "/"
-  return trimmed.slice(0, 200)
-}
-
-export function sanitizeAvatarUrl(raw: unknown): string | null {
-  if (typeof raw !== "string") return null
-  try {
-    const u = new URL(raw)
-    return u.protocol === "https:" ? u.toString() : null
-  } catch {
-    return null
-  }
 }

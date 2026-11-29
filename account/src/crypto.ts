@@ -5,7 +5,7 @@ const PBKDF2_ITERATIONS = 100_000
 const SALT_BYTES = 16
 const HASH_BYTES = 32
 
-function toBase64Url(bytes: Uint8Array): string {
+export function toBase64Url(bytes: Uint8Array): string {
   let binary = ""
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
@@ -27,6 +27,19 @@ export function randomHex(bytes = 32): string {
   const buf = new Uint8Array(bytes)
   crypto.getRandomValues(buf)
   return [...buf].map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+/** Random URL-safe token (32 bytes → 43 chars). Used for sign-in codes. */
+export function randomToken(bytes = 32): string {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return toBase64Url(buf)
+}
+
+/** PKCE S256: base64url(SHA-256(verifier)), RFC 7636. */
+export async function pkceChallenge(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(verifier))
+  return toBase64Url(new Uint8Array(digest))
 }
 
 export async function sha256Hex(input: string): Promise<string> {

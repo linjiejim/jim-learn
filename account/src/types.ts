@@ -24,43 +24,24 @@ export interface D1DatabaseLike {
   batch<T = Record<string, unknown>>(statements: D1PreparedStatementLike[]): Promise<D1Result<T>[]>
 }
 
+/** One site that signs in through the account center. */
+export interface AppEntry {
+  /** Shown on the account center pages, e.g. "Ohmwork". */
+  name: string
+  /** Origins allowed to receive sign-in codes and call /v1 for this site. */
+  origins: string[]
+}
+
 export interface Env {
   DB: D1DatabaseLike
-  /** Comma-separated frontend origins allowed for CORS & OAuth redirects. */
-  ALLOWED_ORIGINS?: string
-  /** Public base URL of this worker, e.g. https://ohmwork-api.jimlin.me */
-  PUBLIC_BASE_URL?: string
-  GITHUB_CLIENT_ID?: string
-  GITHUB_CLIENT_SECRET?: string
-  /** Test / local mock overrides for GitHub endpoints. */
-  GITHUB_OAUTH_BASE?: string
-  GITHUB_API_BASE?: string
-}
-
-export interface GitHubIdentity {
-  id: string
-  login: string
-  name: string | null
-  avatarUrl: string | null
-}
-
-export interface StoredUser {
-  id: string
-  username: string | null
-  passwordHash: string | null
-  github: GitHubIdentity | null
-  createdAt: number
-  updatedAt: number
+  /** Site registry, keyed by app id. A JSON object from wrangler.toml [vars.APPS], or a JSON string. */
+  APPS?: string | Record<string, AppEntry>
 }
 
 export interface UserRow {
   id: string
   username: string | null
   password_hash: string | null
-  github_id: string | null
-  github_login: string | null
-  github_name: string | null
-  github_avatar_url: string | null
   created_at: number
   updated_at: number
 }
@@ -68,8 +49,6 @@ export interface UserRow {
 export interface PublicUser {
   id: string
   username: string | null
-  hasPassword: boolean
-  github: GitHubIdentity | null
   createdAt: number
 }
 
@@ -78,31 +57,6 @@ export interface ProgressDoc {
   updatedAt: number
 }
 
-export function rowToUser(row: UserRow): StoredUser {
-  return {
-    id: row.id,
-    username: row.username,
-    passwordHash: row.password_hash,
-    github:
-      row.github_id && row.github_login
-        ? {
-            id: row.github_id,
-            login: row.github_login,
-            name: row.github_name,
-            avatarUrl: row.github_avatar_url,
-          }
-        : null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }
-}
-
-export function toPublicUser(user: StoredUser): PublicUser {
-  return {
-    id: user.id,
-    username: user.username,
-    hasPassword: Boolean(user.passwordHash),
-    github: user.github,
-    createdAt: user.createdAt,
-  }
+export function toPublicUser(row: UserRow): PublicUser {
+  return { id: row.id, username: row.username, createdAt: row.created_at }
 }

@@ -1,112 +1,94 @@
-import { DUMMY_PASSWORD_HASH, hashPassword, randomHex, sha256Hex, verifyPassword } from "./crypto.ts"
+import { ACCOUNT_APP, loadApps, originOf, type App } from "./apps.ts"
+import { DUMMY_PASSWORD_HASH, hashPassword, pkceChallenge, randomHex, randomToken, sha256Hex, verifyPassword } from "./crypto.ts"
+import { continuePage, errorPage, homePage, signInPage, type AuthorizeContext } from "./html.ts"
 import {
-  rowToUser,
   toPublicUser,
   type D1DatabaseLike,
   type D1PreparedStatementLike,
   type Env,
-  type GitHubIdentity,
   type ProgressDoc,
-  type StoredUser,
   type UserRow,
 } from "./types.ts"
-import {
-  sanitizeAvatarUrl,
-  sanitizeDoneMap,
-  sanitizeProgressChanges,
-  sanitizeReturnTo,
-  validatePassword,
-  validateUsername,
-} from "./validation.ts"
+import { MAX_ITEMS, sanitizeDoneMap, sanitizeProgressChanges, validatePassword, validateUsername } from "./validation.ts"
 
-const DEFAULT_ORIGINS = [
-  "https://ohmwork.linjiejim.com",
-  "http://localhost:5273",
-  "http://127.0.0.1:5273",
-]
+/*
+ * Jim's account service. Two faces:
+ *
+ * - Account center (HTML, same-origin forms, HttpOnly cookie session, app = "account"). The only place a
+ *   password is ever typed. A site sends the visitor to GET /authorize; once signed in (or already signed in:
+ *   one click on "continue"), the visitor is sent back to the site with a one-time code in the URL fragment.
+ * - Site API (/v1, JSON, CORS for registered origins, Bearer token). The site exchanges the code plus its PKCE
+ *   verifier for a session of its own app, then reads and writes that app's progress only.
+ *
+ * Sites are registered in wrangler.toml [vars.APPS]; see worker/README.md.
+ */
 
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30 // 30 days
-const OAUTH_STATE_TTL_MS = 1000 * 60 * 10 // 10 minutes
-const TICKET_TTL_MS = 1000 * 60 // 1 minute
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30 // 30 days, renewed once half is used
+const CODE_TTL_MS = 1000 * 60 // 1 minute
 const MAX_BODY_BYTES = 16 * 1024
-const MAX_PROGRESS_KEYS = 200
-
-const USER_COLUMNS =
-  "id, username, password_hash, github_id, github_login, github_name, github_avatar_url, created_at, updated_at"
 
 export interface RequestOptions {
-  fetchImpl?: typeof fetch
   now?: () => number
 }
 
-function parseAllowedOrigins(env: Env): string[] {
-  if (!env.ALLOWED_ORIGINS) return DEFAULT_ORIGINS
-  const list = env.ALLOWED_ORIGINS.split(",")
-    .map((s) => s.trim().replace(/\/+$/, ""))
-    .filter(Boolean)
-  return list.length > 0 ? list : DEFAULT_ORIGINS
+interface Ctx {
+  request: Request
+  url: URL
+  db: D1DatabaseLike
+  apps: Map<string, App>
+  now: number
 }
 
-function resolveAllowedOrigin(candidate: string | null | undefined, allowed: string[]): string | null {
-  if (!candidate) return null
-  try {
-    const origin = new URL(candidate).origin
-    return allowed.includes(origin) ? origin : null
-  } catch {
-    return null
-  }
+// ---------------------------------------------------------------- responses
+
+const HTML_HEADERS: Record<string, string> = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  // no script on these pages; inline <style> only
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  // same-origin, not no-referrer: with no-referrer browsers send `Origin: null` on our own form posts
+  "Referrer-Policy": "same-origin",
 }
 
-function pickFrontendOrigin(explicit: string | null | undefined, request: Request, allowed: string[]): string {
-  return (
-    resolveAllowedOrigin(explicit, allowed) ??
-    resolveAllowedOrigin(request.headers.get("Origin"), allowed) ??
-    resolveAllowedOrigin(request.headers.get("Referer"), allowed) ??
-    allowed[0]
-  )
+function html(body: string, status = 200, cookies: string[] = []): Response {
+  const headers = new Headers(HTML_HEADERS)
+  for (const c of cookies) headers.append("Set-Cookie", c)
+  return new Response(body, { status, headers })
 }
 
-function corsHeaders(request: Request, allowed: string[]): Record<string, string> {
-  const reqOrigin = request.headers.get("Origin")
+function redirect(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({ Location: location, "Cache-Control": "no-store", "Referrer-Policy": "same-origin" })
+  for (const c of cookies) headers.append("Set-Cookie", c)
+  return new Response(null, { status: 303, headers })
+}
+
+function json(data: unknown, status: number, cors: Record<string, string>): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...cors },
+  })
+}
+
+function corsHeaders(c: Ctx): Record<string, string> {
   const headers: Record<string, string> = {
     Vary: "Origin",
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
   }
-  if (reqOrigin && allowed.includes(reqOrigin)) {
-    headers["Access-Control-Allow-Origin"] = reqOrigin
+  const origin = c.request.headers.get("Origin")
+  if (origin && [...c.apps.values()].some((a) => a.origins.includes(origin))) {
+    headers["Access-Control-Allow-Origin"] = origin
   }
   return headers
 }
 
-function jsonResponse(data: unknown, status: number, cors: Record<string, string>): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...cors,
-    },
-  })
-}
-
-function redirectResponse(location: string): Response {
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: location,
-      "Cache-Control": "no-store",
-    },
-  })
-}
+// ---------------------------------------------------------------- request helpers
 
 function clientIp(request: Request): string {
-  return (
-    request.headers.get("CF-Connecting-IP") ??
-    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ??
-    "local"
-  )
+  return request.headers.get("CF-Connecting-IP") ?? request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ?? "local"
 }
 
 function isUniqueConstraintError(err: unknown): boolean {
@@ -114,754 +96,521 @@ function isUniqueConstraintError(err: unknown): boolean {
   return /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(msg)
 }
 
-async function readJsonBody(
-  request: Request,
-): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+async function readText(request: Request): Promise<string | null> {
   const len = Number(request.headers.get("Content-Length") ?? "0")
-  if (Number.isFinite(len) && len > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, error: "请求体过大" }
-  }
+  if (Number.isFinite(len) && len > MAX_BODY_BYTES) return null
   const text = await request.text()
-  if (text.length > MAX_BODY_BYTES) {
-    return { ok: false, status: 413, error: "请求体过大" }
-  }
-  if (!text) return { ok: true, value: {} }
+  return text.length > MAX_BODY_BYTES ? null : text
+}
+
+async function readForm(request: Request): Promise<URLSearchParams | null> {
+  const text = await readText(request)
+  return text === null ? null : new URLSearchParams(text)
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+  const text = await readText(request)
+  if (text === null) return null
+  if (!text) return {}
   try {
     const parsed = JSON.parse(text) as unknown
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, status: 400, error: "请求格式不正确" }
-    }
-    return { ok: true, value: parsed as Record<string, unknown> }
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
   } catch {
-    return { ok: false, status: 400, error: "请求 JSON 无法解析" }
+    return null
   }
 }
 
-async function checkRateLimit(
-  db: D1DatabaseLike,
-  bucket: string,
-  limit: number,
-  ttlSec: number,
-  now: number,
-): Promise<boolean> {
-  const resetAt = now + ttlSec * 1000
+/** Account center forms only accept posts from their own pages (login CSRF, password-change CSRF). */
+function fromOwnPage(c: Ctx): boolean {
+  const origin = c.request.headers.get("Origin")
+  if (origin) return origin === c.url.origin
+  return c.request.headers.get("Sec-Fetch-Site") === "same-origin"
+}
+
+async function checkRateLimit(c: Ctx, bucket: string, limit: number, ttlSec: number): Promise<boolean> {
+  const resetAt = c.now + ttlSec * 1000
   // expired buckets are dropped as we go, so one row per IP + username does not pile up forever
-  const [, upsert] = await db.batch<{ count: number }>([
-    db.prepare("DELETE FROM rate_limits WHERE reset_at <= ?").bind(now),
-    db
+  const [, upsert] = await c.db.batch<{ count: number }>([
+    c.db.prepare("DELETE FROM rate_limits WHERE reset_at <= ?").bind(c.now),
+    c.db
       .prepare(
-        `INSERT INTO rate_limits (bucket, count, reset_at)
-         VALUES (?, 1, ?)
+        `INSERT INTO rate_limits (bucket, count, reset_at) VALUES (?, 1, ?)
          ON CONFLICT(bucket) DO UPDATE SET
            count = CASE WHEN reset_at <= ? THEN 1 ELSE count + 1 END,
            reset_at = CASE WHEN reset_at <= ? THEN excluded.reset_at ELSE reset_at END
          RETURNING count`,
       )
-      .bind(bucket, resetAt, now, now),
+      .bind(bucket, resetAt, c.now, c.now),
   ])
   return (upsert?.results[0]?.count ?? 1) <= limit
 }
 
-function bearerToken(request: Request): string | null {
-  const header = request.headers.get("Authorization")
-  if (!header) return null
-  const match = header.match(/^Bearer\s+([a-zA-Z0-9._-]{16,256})$/)
-  return match ? match[1] : null
-}
+// ---------------------------------------------------------------- sessions
 
-async function createSession(db: D1DatabaseLike, userId: string, now: number): Promise<string> {
-  const rawToken = randomHex(32)
-  const hash = await sha256Hex(rawToken)
-  const expiresAt = now + SESSION_TTL_MS
-  await db.batch([
-    db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
-    db
-      .prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(hash, userId, now, expiresAt),
+async function createSession(c: Ctx, userId: string, app: string): Promise<string> {
+  const token = randomHex(32)
+  await c.db.batch([
+    c.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(c.now),
+    c.db
+      .prepare("INSERT INTO sessions (token_hash, user_id, app, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(await sha256Hex(token), userId, app, c.now, c.now + SESSION_TTL_MS),
   ])
-  return rawToken
+  return token
 }
 
-async function authenticate(
-  request: Request,
-  db: D1DatabaseLike,
-  now: number,
-): Promise<{ tokenHash: string; user: StoredUser } | null> {
-  const raw = bearerToken(request)
-  if (!raw) return null
-  const tokenHash = await sha256Hex(raw)
-  const row = await db
+interface Session {
+  tokenHash: string
+  app: string
+  expiresAt: number
+  user: UserRow
+}
+
+async function findSession(c: Ctx, token: string): Promise<Session | null> {
+  const tokenHash = await sha256Hex(token)
+  const row = await c.db
     .prepare(
-      `SELECT u.id, u.username, u.password_hash, u.github_id, u.github_login,
-              u.github_name, u.github_avatar_url, u.created_at, u.updated_at
-       FROM sessions s
-       JOIN users u ON u.id = s.user_id
+      `SELECT s.app, s.expires_at, u.id, u.username, u.password_hash, u.created_at, u.updated_at
+       FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ?`,
     )
-    .bind(tokenHash, now)
-    .first<UserRow>()
+    .bind(tokenHash, c.now)
+    .first<UserRow & { app: string; expires_at: number }>()
   if (!row) return null
-  return { tokenHash, user: rowToUser(row) }
+  const { app, expires_at, ...user } = row
+  return { tokenHash, app, expiresAt: expires_at, user }
 }
 
-async function findUserById(db: D1DatabaseLike, id: string): Promise<StoredUser | null> {
-  const row = await db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(id).first<UserRow>()
-  return row ? rowToUser(row) : null
+/** Once half the lifetime is used, start a fresh 30 days: active users never get signed out. */
+async function renewIfHalfUsed(c: Ctx, s: Session): Promise<boolean> {
+  if (s.expiresAt - c.now >= SESSION_TTL_MS / 2) return false
+  await c.db.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").bind(c.now + SESSION_TTL_MS, s.tokenHash).run()
+  return true
 }
 
-async function readProgress(db: D1DatabaseLike, userId: string): Promise<ProgressDoc> {
-  const res = await db
-    .prepare("SELECT lesson_key, completed_at FROM progress WHERE user_id = ?")
-    .bind(userId)
-    .all<{ lesson_key: string; completed_at: number }>()
+function cookieName(c: Ctx): string {
+  // __Host- needs Secure, which plain-http local dev cannot set
+  return c.url.protocol === "https:" ? "__Host-account" : "account_session"
+}
+
+function sessionCookie(c: Ctx, token: string, maxAgeMs: number): string {
+  const secure = c.url.protocol === "https:" ? "; Secure" : ""
+  return `${cookieName(c)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure}`
+}
+
+function readCookie(c: Ctx): string | null {
+  const header = c.request.headers.get("Cookie") ?? ""
+  const name = cookieName(c)
+  for (const part of header.split(";")) {
+    const [k, ...v] = part.trim().split("=")
+    if (k === name) {
+      const value = v.join("=")
+      return /^[a-f0-9]{64}$/.test(value) ? value : null
+    }
+  }
+  return null
+}
+
+/** The account center's own session, from its cookie. */
+async function accountSession(c: Ctx): Promise<{ session: Session; cookies: string[] } | null> {
+  const token = readCookie(c)
+  if (!token) return null
+  const session = await findSession(c, token)
+  if (!session || session.app !== ACCOUNT_APP) return null
+  const cookies = (await renewIfHalfUsed(c, session)) ? [sessionCookie(c, token, SESSION_TTL_MS)] : []
+  return { session, cookies }
+}
+
+/** A site's session, from its Bearer token. Account center sessions never work here. */
+async function siteSession(c: Ctx): Promise<Session | null> {
+  const match = (c.request.headers.get("Authorization") ?? "").match(/^Bearer\s+([a-f0-9]{64})$/)
+  if (!match) return null
+  const session = await findSession(c, match[1])
+  return session && c.apps.has(session.app) ? session : null
+}
+
+// ---------------------------------------------------------------- users
+
+async function findUserByName(c: Ctx, usernameLower: string): Promise<UserRow | null> {
+  return c.db
+    .prepare("SELECT id, username, password_hash, created_at, updated_at FROM users WHERE username_lower = ?")
+    .bind(usernameLower)
+    .first<UserRow>()
+}
+
+type Outcome = { ok: true; user: UserRow } | { ok: false; status: number; error: string }
+
+async function passwordLogin(c: Ctx, form: URLSearchParams): Promise<Outcome> {
+  const username = (form.get("username") ?? "").trim()
+  const password = form.get("password") ?? ""
+  if (!username || !password) return { ok: false, status: 400, error: "请输入用户名和密码" }
+  if (!(await checkRateLimit(c, `login:${clientIp(c.request)}:${username.toLowerCase()}`, 10, 300))) {
+    return { ok: false, status: 429, error: "登录尝试过于频繁，请 5 分钟后再试" }
+  }
+  const user = await findUserByName(c, username.toLowerCase())
+  if (!user || !user.password_hash) {
+    // same PBKDF2 work either way, so a missing username does not stand out by latency
+    await verifyPassword(password, DUMMY_PASSWORD_HASH)
+    return { ok: false, status: 401, error: "用户名或密码不正确" }
+  }
+  if (!(await verifyPassword(password, user.password_hash))) {
+    return { ok: false, status: 401, error: "用户名或密码不正确" }
+  }
+  return { ok: true, user }
+}
+
+async function registerUser(c: Ctx, form: URLSearchParams): Promise<Outcome> {
+  if (!(await checkRateLimit(c, `reg:${clientIp(c.request)}`, 10, 600))) {
+    return { ok: false, status: 429, error: "注册过于频繁，请稍后再试" }
+  }
+  const u = validateUsername(form.get("username"))
+  if (!u.ok) return { ok: false, status: 400, error: u.error }
+  const p = validatePassword(form.get("password"))
+  if (!p.ok) return { ok: false, status: 400, error: p.error }
+  if (form.get("confirm") !== p.value) return { ok: false, status: 400, error: "两次输入的密码不一致" }
+
+  const user: UserRow = {
+    id: crypto.randomUUID(),
+    username: u.display,
+    password_hash: await hashPassword(p.value),
+    created_at: c.now,
+    updated_at: c.now,
+  }
+  try {
+    await c.db
+      .prepare(
+        "INSERT INTO users (id, username, username_lower, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .bind(user.id, user.username, u.key, user.password_hash, c.now, c.now)
+      .run()
+  } catch (err) {
+    if (isUniqueConstraintError(err)) return { ok: false, status: 409, error: "这个用户名已经被注册了" }
+    throw err
+  }
+  return { ok: true, user }
+}
+
+// ---------------------------------------------------------------- account center
+
+type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
+
+/** Validates a site's sign-in request. Anything off is refused with a page, never a redirect. */
+function parseAuthorize(c: Ctx, p: URLSearchParams): Parsed<AuthorizeContext> {
+  const app = c.apps.get(p.get("app") ?? "")
+  if (!app) return { ok: false, error: "这个站点没有登记，不能用账号中心登录。" }
+  const redirectUri = p.get("redirect_uri") ?? ""
+  let target: URL | null = null
+  try {
+    target = redirectUri.length <= 512 ? new URL(redirectUri) : null
+  } catch {
+    target = null
+  }
+  if (!target || target.hash || !app.origins.includes(originOf(redirectUri) ?? "")) {
+    return { ok: false, error: `回跳地址不属于 ${app.name}，已拦下。请回到站点重新点登录。` }
+  }
+  const state = p.get("state") ?? ""
+  const codeChallenge = p.get("code_challenge") ?? ""
+  if (
+    !/^[A-Za-z0-9_-]{16,128}$/.test(state) ||
+    !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge) ||
+    p.get("code_challenge_method") !== "S256"
+  ) {
+    return { ok: false, error: "登录链接不完整，请回到站点重新点登录。" }
+  }
+  return { ok: true, value: { app, redirectUri, state, codeChallenge } }
+}
+
+/** Hands the site a one-time code (in the fragment, so it never reaches a server log or Referer). */
+async function sendCodeToSite(c: Ctx, ctx: AuthorizeContext, userId: string, cookies: string[]): Promise<Response> {
+  const code = randomToken(32)
+  await c.db.batch([
+    c.db.prepare("DELETE FROM auth_codes WHERE expires_at <= ?").bind(c.now),
+    c.db
+      .prepare(
+        "INSERT INTO auth_codes (code_hash, user_id, app, redirect_uri, code_challenge, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .bind(await sha256Hex(code), userId, ctx.app.id, ctx.redirectUri, ctx.codeChallenge, c.now + CODE_TTL_MS),
+  ])
+  const target = new URL(ctx.redirectUri)
+  target.hash = new URLSearchParams({ acct_code: code, acct_state: ctx.state }).toString()
+  return redirect(target.toString(), cookies)
+}
+
+async function signInAccountCenter(c: Ctx, userId: string): Promise<string> {
+  return sessionCookie(c, await createSession(c, userId, ACCOUNT_APP), SESSION_TTL_MS)
+}
+
+async function revokeAccountSession(c: Ctx): Promise<void> {
+  const token = readCookie(c)
+  if (token) {
+    await c.db.prepare("DELETE FROM sessions WHERE token_hash = ? AND app = ?").bind(await sha256Hex(token), ACCOUNT_APP).run()
+  }
+}
+
+async function handleAccountCenter(c: Ctx, path: string): Promise<Response> {
+  const method = c.request.method
+  const forbidden = () => html(errorPage("请求来源不对", "这个表单只能从账号中心的页面提交。请刷新页面再试。"), 403)
+  const tooLarge = () => html(errorPage("请求过大", "请刷新页面再试。"), 413)
+
+  if (method === "GET" && path === "/") {
+    const s = await accountSession(c)
+    if (s) return html(homePage({ username: s.session.user.username ?? "" }), 200, s.cookies)
+    return html(signInPage({ mode: "login" }))
+  }
+
+  if (method === "GET" && path === "/authorize") {
+    const parsed = parseAuthorize(c, c.url.searchParams)
+    if (!parsed.ok) return html(errorPage("登录链接无效", parsed.error), 400)
+    const s = await accountSession(c)
+    if (s) return html(continuePage(parsed.value, s.session.user.username ?? ""), 200, s.cookies)
+    const mode = c.url.searchParams.get("mode") === "register" ? "register" : "login"
+    return html(signInPage({ ctx: parsed.value, mode }))
+  }
+
+  if (method === "POST" && path === "/authorize") {
+    if (!fromOwnPage(c)) return forbidden()
+    const form = await readForm(c.request)
+    if (!form) return tooLarge()
+    const parsed = parseAuthorize(c, form)
+    if (!parsed.ok) return html(errorPage("登录链接无效", parsed.error), 400)
+    const ctx = parsed.value
+    const action = form.get("action")
+
+    if (action === "continue") {
+      const s = await accountSession(c)
+      if (!s) return html(signInPage({ ctx, mode: "login", error: "账号中心的登录已过期，请重新登录" }), 401)
+      return sendCodeToSite(c, ctx, s.session.user.id, s.cookies)
+    }
+    if (action === "switch") {
+      await revokeAccountSession(c)
+      return html(signInPage({ ctx, mode: "login" }), 200, [sessionCookie(c, "", 0)])
+    }
+    if (action === "login" || action === "register") {
+      const result = action === "login" ? await passwordLogin(c, form) : await registerUser(c, form)
+      if (!result.ok) {
+        const page = signInPage({ ctx, mode: action, error: result.error, username: form.get("username") ?? "" })
+        return html(page, result.status)
+      }
+      await revokeAccountSession(c)
+      return sendCodeToSite(c, ctx, result.user.id, [await signInAccountCenter(c, result.user.id)])
+    }
+    return html(errorPage("登录链接无效", "请回到站点重新点登录。"), 400)
+  }
+
+  if (method === "POST" && path === "/login") {
+    if (!fromOwnPage(c)) return forbidden()
+    const form = await readForm(c.request)
+    if (!form) return tooLarge()
+    const result = await passwordLogin(c, form)
+    if (!result.ok) {
+      return html(signInPage({ mode: "login", error: result.error, username: form.get("username") ?? "" }), result.status)
+    }
+    await revokeAccountSession(c)
+    return redirect("/", [await signInAccountCenter(c, result.user.id)])
+  }
+
+  if (method === "POST" && path === "/password") {
+    if (!fromOwnPage(c)) return forbidden()
+    const s = await accountSession(c)
+    if (!s) return html(signInPage({ mode: "login", error: "登录已过期，请重新登录" }), 401)
+    const form = await readForm(c.request)
+    if (!form) return tooLarge()
+    const user = s.session.user
+    const page = (status: number, opts: { error?: string; notice?: string }) =>
+      html(homePage({ username: user.username ?? "", ...opts }), status, s.cookies)
+
+    if (!(await checkRateLimit(c, `pw:${user.id}`, 10, 600))) return page(429, { error: "尝试过于频繁，请稍后再试" })
+    const next = validatePassword(form.get("password"))
+    if (!next.ok) return page(400, { error: next.error })
+    if (form.get("confirm") !== next.value) return page(400, { error: "两次输入的新密码不一致" })
+    if (!user.password_hash || !(await verifyPassword(form.get("current") ?? "", user.password_hash))) {
+      return page(401, { error: "当前密码不正确" })
+    }
+    // every other session on every site ends: a password change is often a reaction to a leaked one
+    await c.db.batch([
+      c.db
+        .prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
+        .bind(await hashPassword(next.value), c.now, user.id),
+      c.db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, s.session.tokenHash),
+    ])
+    return page(200, { notice: "密码已更新。其他设备和站点上的登录已失效，需要重新登录。" })
+  }
+
+  if (method === "POST" && path === "/logout") {
+    if (!fromOwnPage(c)) return forbidden()
+    await revokeAccountSession(c)
+    return redirect("/", [sessionCookie(c, "", 0)])
+  }
+
+  // Sites send the visitor here when they sign out, so the account center does not stay signed in behind them
+  // (on a shared computer the next person would otherwise get "continue as ..."). Only returns to a registered
+  // origin of the named site; a forged link can at worst sign someone out.
+  if (method === "GET" && path === "/logout") {
+    await revokeAccountSession(c)
+    const app = c.apps.get(c.url.searchParams.get("app") ?? "")
+    const returnTo = c.url.searchParams.get("return_to") ?? ""
+    if (app && app.origins.includes(originOf(returnTo) ?? "")) return redirect(returnTo, [sessionCookie(c, "", 0)])
+    return html(signInPage({ mode: "login", notice: "已退出账号中心" }), 200, [sessionCookie(c, "", 0)])
+  }
+
+  return html(errorPage("页面不存在", "地址可能输错了。"), 404)
+}
+
+// ---------------------------------------------------------------- site API
+
+async function readProgress(c: Ctx, userId: string, app: string): Promise<ProgressDoc> {
+  const res = await c.db
+    .prepare("SELECT item_key, completed_at FROM progress WHERE user_id = ? AND app = ?")
+    .bind(userId, app)
+    .all<{ item_key: string; completed_at: number }>()
   const done: Record<string, number> = {}
   let updatedAt = 0
   for (const r of res.results) {
-    done[r.lesson_key] = r.completed_at
+    done[r.item_key] = r.completed_at
     if (r.completed_at > updatedAt) updatedAt = r.completed_at
   }
   return { done, updatedAt }
 }
 
-function githubConfigured(env: Env): boolean {
-  return Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET)
-}
+async function handleApi(c: Ctx, path: string): Promise<Response> {
+  const cors = corsHeaders(c)
+  const method = c.request.method
+  if (method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
 
-function workerBaseUrl(request: Request, env: Env): string {
-  if (env.PUBLIC_BASE_URL) return env.PUBLIC_BASE_URL.replace(/\/+$/, "")
-  return new URL(request.url).origin
-}
+  // ---------- exchange a sign-in code for a site session ----------
+  if (method === "POST" && path === "/v1/token") {
+    const body = await readJson(c.request)
+    if (!body) return json({ error: "请求格式不正确" }, 400, cors)
+    const app = c.apps.get(typeof body.app === "string" ? body.app : "")
+    if (!app) return json({ error: "这个站点没有登记" }, 400, cors)
+    const origin = c.request.headers.get("Origin")
+    if (origin && !app.origins.includes(origin)) return json({ error: "请求来源不属于这个站点" }, 403, cors)
 
-function buildGithubAuthorizeUrl(env: Env, request: Request, state: string): string {
-  const oauthBase = (env.GITHUB_OAUTH_BASE ?? "https://github.com").replace(/\/+$/, "")
-  const redirectUri = `${workerBaseUrl(request, env)}/auth/github/callback`
-  const params = new URLSearchParams({
-    client_id: env.GITHUB_CLIENT_ID ?? "",
-    redirect_uri: redirectUri,
-    scope: "read:user",
-    state,
-  })
-  return `${oauthBase}/login/oauth/authorize?${params.toString()}`
-}
+    const code = typeof body.code === "string" ? body.code : ""
+    const verifier = typeof body.code_verifier === "string" ? body.code_verifier : ""
+    const redirectUri = typeof body.redirect_uri === "string" ? body.redirect_uri : ""
+    const invalid = () => json({ error: "登录凭证无效或已过期，请重新登录" }, 400, cors)
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code) || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return invalid()
 
-async function fetchGithubIdentity(
-  code: string,
-  request: Request,
-  env: Env,
-  fetchImpl: typeof fetch,
-): Promise<GitHubIdentity | null> {
-  const oauthBase = (env.GITHUB_OAUTH_BASE ?? "https://github.com").replace(/\/+$/, "")
-  const apiBase = (env.GITHUB_API_BASE ?? "https://api.github.com").replace(/\/+$/, "")
-  const redirectUri = `${workerBaseUrl(request, env)}/auth/github/callback`
-
-  const tokenRes = await fetchImpl(`${oauthBase}/login/oauth/access_token`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "User-Agent": "ohmwork-worker",
-    },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      code,
-      redirect_uri: redirectUri,
-    }),
-  })
-  if (!tokenRes.ok) return null
-  const tokenJson = (await tokenRes.json()) as { access_token?: string }
-  if (!tokenJson.access_token) return null
-
-  const userRes = await fetchImpl(`${apiBase}/user`, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${tokenJson.access_token}`,
-      "User-Agent": "ohmwork-worker",
-    },
-  })
-  if (!userRes.ok) return null
-  const profile = (await userRes.json()) as {
-    id?: number | string
-    login?: string
-    name?: string | null
-    avatar_url?: string | null
-  }
-  if (!profile.id || !profile.login) return null
-
-  return {
-    id: String(profile.id),
-    login: String(profile.login),
-    name: typeof profile.name === "string" && profile.name.trim() ? profile.name.trim() : null,
-    avatarUrl: sanitizeAvatarUrl(profile.avatar_url),
-  }
-}
-
-function redirectWithHash(origin: string, returnTo: string, params: Record<string, string>): Response {
-  const hash = new URLSearchParams(params).toString()
-  return redirectResponse(`${origin}${returnTo}#${hash}`)
-}
-
-export async function handleRequest(request: Request, env: Env, opts: RequestOptions = {}): Promise<Response> {
-  const fetchImpl = opts.fetchImpl ?? fetch
-  const now = opts.now ?? (() => Date.now())
-  const db = env.DB
-  const allowed = parseAllowedOrigins(env)
-  const cors = corsHeaders(request, allowed)
-  const url = new URL(request.url)
-  const path = url.pathname.replace(/\/+$/, "") || "/"
-
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: cors })
-  }
-
-  // ---------- health & config ----------
-  if (request.method === "GET" && (path === "/health" || path === "/auth/config")) {
-    return jsonResponse({ ok: true, githubEnabled: githubConfigured(env) }, 200, cors)
-  }
-
-  // ---------- register with username & password ----------
-  if (request.method === "POST" && path === "/auth/register") {
-    const ts = now()
-    const okRate = await checkRateLimit(db, `reg:${clientIp(request)}`, 10, 600, ts)
-    if (!okRate) return jsonResponse({ error: "操作过于频繁，请稍后再试" }, 429, cors)
-
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-
-    const u = validateUsername(body.value.username)
-    if (!u.ok) return jsonResponse({ error: u.error }, 400, cors)
-    const p = validatePassword(body.value.password)
-    if (!p.ok) return jsonResponse({ error: p.error }, 400, cors)
-
-    const user: StoredUser = {
-      id: crypto.randomUUID(),
-      username: u.display,
-      passwordHash: await hashPassword(p.value),
-      github: null,
-      createdAt: ts,
-      updatedAt: ts,
+    // consumed whatever happens next: a code that leaked cannot be retried
+    const row = await c.db
+      .prepare("DELETE FROM auth_codes WHERE code_hash = ? AND expires_at > ? RETURNING user_id, app, redirect_uri, code_challenge")
+      .bind(await sha256Hex(code), c.now)
+      .first<{ user_id: string; app: string; redirect_uri: string; code_challenge: string }>()
+    if (!row || row.app !== app.id || row.redirect_uri !== redirectUri || row.code_challenge !== (await pkceChallenge(verifier))) {
+      return invalid()
     }
 
-    try {
-      await db
-        .prepare(
-          `INSERT INTO users (id, username, username_lower, password_hash, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(user.id, user.username, u.key, user.passwordHash, ts, ts)
-        .run()
-    } catch (err) {
-      if (isUniqueConstraintError(err)) {
-        return jsonResponse({ error: "这个用户名已经被注册了" }, 409, cors)
-      }
-      throw err
-    }
-
-    const token = await createSession(db, user.id, ts)
-    return jsonResponse({ token, user: toPublicUser(user), progress: { done: {}, updatedAt: 0 } }, 201, cors)
-  }
-
-  // ---------- login with username & password ----------
-  if (request.method === "POST" && path === "/auth/login") {
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-
-    const rawUser = typeof body.value.username === "string" ? body.value.username.trim() : ""
-    const rawPass = typeof body.value.password === "string" ? body.value.password : ""
-    if (!rawUser || !rawPass) {
-      return jsonResponse({ error: "请输入用户名和密码" }, 400, cors)
-    }
-
-    const ts = now()
-    const unameKey = rawUser.toLowerCase()
-    const okRate = await checkRateLimit(db, `login:${clientIp(request)}:${unameKey}`, 10, 300, ts)
-    if (!okRate) return jsonResponse({ error: "登录尝试过于频繁，请稍后再试" }, 429, cors)
-
-    const row = await db
-      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE username_lower = ?`)
-      .bind(unameKey)
+    const user = await c.db
+      .prepare("SELECT id, username, password_hash, created_at, updated_at FROM users WHERE id = ?")
+      .bind(row.user_id)
       .first<UserRow>()
-    const user = row ? rowToUser(row) : null
-
-    if (!user || !user.passwordHash) {
-      // Uniform PBKDF2 work so missing usernames do not stand out by latency.
-      await verifyPassword(rawPass, DUMMY_PASSWORD_HASH)
-      return jsonResponse({ error: "用户名或密码不正确" }, 401, cors)
-    }
-
-    const matched = await verifyPassword(rawPass, user.passwordHash)
-    if (!matched) {
-      return jsonResponse({ error: "用户名或密码不正确" }, 401, cors)
-    }
-
-    const token = await createSession(db, user.id, ts)
-    const progress = await readProgress(db, user.id)
-    return jsonResponse({ token, user: toPublicUser(user), progress }, 200, cors)
+    if (!user) return invalid()
+    const token = await createSession(c, user.id, app.id)
+    return json({ token, user: toPublicUser(user), progress: await readProgress(c, user.id, app.id) }, 200, cors)
   }
 
-  // ---------- logout ----------
-  if (request.method === "POST" && path === "/auth/logout") {
-    const raw = bearerToken(request)
-    if (raw) {
-      const hash = await sha256Hex(raw)
-      await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run()
-    }
-    return jsonResponse({ ok: true }, 200, cors)
+  const s = await siteSession(c)
+  if (!s) return json({ error: "未登录或登录已过期" }, 401, cors)
+
+  if (method === "GET" && path === "/v1/me") {
+    await renewIfHalfUsed(c, s)
+    return json({ user: toPublicUser(s.user), app: s.app, progress: await readProgress(c, s.user.id, s.app) }, 200, cors)
   }
 
-  // ---------- current session + progress ----------
-  if (request.method === "GET" && path === "/auth/me") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "未登录或登录已过期" }, 401, cors)
-    // Every page load calls /auth/me: once half the lifetime is used, start a fresh 30 days, so an
-    // active learner is never logged out. At most one write per session per 15 days.
-    await db
-      .prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at < ?")
-      .bind(ts + SESSION_TTL_MS, auth.tokenHash, ts + SESSION_TTL_MS / 2)
-      .run()
-    const progress = await readProgress(db, auth.user.id)
-    return jsonResponse({ user: toPublicUser(auth.user), progress }, 200, cors)
+  if (method === "POST" && path === "/v1/logout") {
+    await c.db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(s.tokenHash).run()
+    return json({ ok: true }, 200, cors)
   }
 
-  // ---------- exchange one-time OAuth ticket for session token ----------
-  if (request.method === "POST" && path === "/auth/exchange") {
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-    const code = typeof body.value.code === "string" ? body.value.code.trim() : ""
-    if (!/^[a-f0-9]{32,128}$/.test(code)) {
-      return jsonResponse({ error: "无效的登录凭证" }, 400, cors)
-    }
-
-    const ts = now()
-    const ticket = await db
-      .prepare("DELETE FROM exchange_tickets WHERE code = ? AND expires_at > ? RETURNING token, event")
-      .bind(code, ts)
-      .first<{ token: string; event: string }>()
-    if (!ticket) return jsonResponse({ error: "登录凭证已过期，请重新登录" }, 401, cors)
-
-    const tokenHash = await sha256Hex(ticket.token)
-    const row = await db
-      .prepare(
-        `SELECT u.id, u.username, u.password_hash, u.github_id, u.github_login,
-                u.github_name, u.github_avatar_url, u.created_at, u.updated_at
-         FROM sessions s
-         JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ? AND s.expires_at > ?`,
-      )
-      .bind(tokenHash, ts)
-      .first<UserRow>()
-    if (!row) return jsonResponse({ error: "账号状态异常，请重新登录" }, 401, cors)
-
-    const user = rowToUser(row)
-    const progress = await readProgress(db, user.id)
-    return jsonResponse({ token: ticket.token, user: toPublicUser(user), progress }, 200, cors)
+  if (method === "GET" && path === "/v1/progress") {
+    return json(await readProgress(c, s.user.id, s.app), 200, cors)
   }
 
-  // ---------- GitHub OAuth start (login) ----------
-  if (request.method === "GET" && path === "/auth/github/start") {
-    const origin = pickFrontendOrigin(url.searchParams.get("origin"), request, allowed)
-    const returnTo = sanitizeReturnTo(url.searchParams.get("returnTo"))
-    if (!githubConfigured(env)) {
-      return redirectWithHash(origin, returnTo, { auth_error: "github_unconfigured" })
-    }
-    const ts = now()
-    const state = randomHex(24)
-    await db.batch([
-      db.prepare("DELETE FROM oauth_states WHERE expires_at <= ?").bind(ts),
-      db
-        .prepare(
-          "INSERT INTO oauth_states (state, mode, user_id, return_to, origin, expires_at) VALUES (?, 'login', NULL, ?, ?, ?)",
-        )
-        .bind(state, returnTo, origin, ts + OAUTH_STATE_TTL_MS),
-    ])
-    return redirectResponse(buildGithubAuthorizeUrl(env, request, state))
-  }
-
-  // ---------- GitHub OAuth start (link to existing account) ----------
-  if (request.method === "POST" && path === "/auth/github/link-start") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    if (!githubConfigured(env)) {
-      return jsonResponse({ error: "服务未配置 GitHub OAuth" }, 503, cors)
-    }
-    if (auth.user.github) {
-      return jsonResponse({ error: "当前账号已经绑定了 GitHub" }, 409, cors)
-    }
-
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-    const returnTo = sanitizeReturnTo(typeof body.value.returnTo === "string" ? body.value.returnTo : "/")
-    const origin = pickFrontendOrigin(
-      typeof body.value.origin === "string" ? body.value.origin : null,
-      request,
-      allowed,
-    )
-
-    const state = randomHex(24)
-    await db.batch([
-      db.prepare("DELETE FROM oauth_states WHERE expires_at <= ?").bind(ts),
-      db
-        .prepare(
-          "INSERT INTO oauth_states (state, mode, user_id, return_to, origin, expires_at) VALUES (?, 'link', ?, ?, ?, ?)",
-        )
-        .bind(state, auth.user.id, returnTo, origin, ts + OAUTH_STATE_TTL_MS),
-    ])
-    return jsonResponse({ url: buildGithubAuthorizeUrl(env, request, state) }, 200, cors)
-  }
-
-  // ---------- GitHub OAuth callback ----------
-  if (request.method === "GET" && path === "/auth/github/callback") {
-    const ts = now()
-    const stateParam = url.searchParams.get("state") ?? ""
-    const state = /^[a-f0-9]{16,128}$/.test(stateParam)
-      ? await db
-          .prepare(
-            "DELETE FROM oauth_states WHERE state = ? AND expires_at > ? RETURNING mode, user_id, return_to, origin",
-          )
-          .bind(stateParam, ts)
-          .first<{ mode: "login" | "link"; user_id: string | null; return_to: string; origin: string }>()
-      : null
-
-    const fallbackOrigin = allowed[0]
-    if (!state) {
-      return redirectWithHash(fallbackOrigin, "/", { auth_error: "invalid_state" })
-    }
-
-    const ghError = url.searchParams.get("error")
-    if (ghError) {
-      return redirectWithHash(state.origin, state.return_to, {
-        auth_error: ghError === "access_denied" ? "github_cancelled" : "github_failed",
-      })
-    }
-
-    const code = url.searchParams.get("code")
-    if (!code || !githubConfigured(env)) {
-      return redirectWithHash(state.origin, state.return_to, { auth_error: "github_failed" })
-    }
-
-    let ghUser: GitHubIdentity | null = null
-    try {
-      ghUser = await fetchGithubIdentity(code, request, env, fetchImpl)
-    } catch {
-      ghUser = null
-    }
-    if (!ghUser) {
-      return redirectWithHash(state.origin, state.return_to, { auth_error: "github_failed" })
-    }
-
-    if (state.mode === "link") {
-      if (!state.user_id) {
-        return redirectWithHash(state.origin, state.return_to, { auth_error: "invalid_state" })
-      }
-      // Do not bind here. Whoever opens the GitHub authorize URL lands on this callback, so binding now
-      // would let anyone who forwards their own binding link attach the recipient's GitHub to their
-      // account. Park the identity under a one-time code; /account/github/link-confirm binds it, and only
-      // for the session of the account that started the flow.
-      const code = randomHex(24)
-      await db.batch([
-        db.prepare("DELETE FROM github_link_tickets WHERE expires_at <= ?").bind(ts),
-        db
-          .prepare(
-            `INSERT INTO github_link_tickets
-               (code, user_id, github_id, github_login, github_name, github_avatar_url, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .bind(code, state.user_id, ghUser.id, ghUser.login, ghUser.name, ghUser.avatarUrl, ts + TICKET_TTL_MS),
-      ])
-      return redirectWithHash(state.origin, state.return_to, { link_code: code })
-    }
-
-    // mode === "login"
-    const existingRow = await db
-      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE github_id = ?`)
-      .bind(ghUser.id)
-      .first<UserRow>()
-
-    let userId: string
-    if (existingRow) {
-      userId = existingRow.id
-      if (
-        existingRow.github_login !== ghUser.login ||
-        existingRow.github_name !== ghUser.name ||
-        existingRow.github_avatar_url !== ghUser.avatarUrl
-      ) {
-        await db
-          .prepare(
-            `UPDATE users
-             SET github_login = ?, github_name = ?, github_avatar_url = ?, updated_at = ?
-             WHERE id = ?`,
-          )
-          .bind(ghUser.login, ghUser.name, ghUser.avatarUrl, ts, userId)
-          .run()
-      }
-    } else {
-      userId = crypto.randomUUID()
-      await db
-        .prepare(
-          `INSERT INTO users (id, github_id, github_login, github_name, github_avatar_url, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .bind(userId, ghUser.id, ghUser.login, ghUser.name, ghUser.avatarUrl, ts, ts)
-        .run()
-    }
-
-    const token = await createSession(db, userId, ts)
-    const ticket = randomHex(24)
-    await db.batch([
-      db.prepare("DELETE FROM exchange_tickets WHERE expires_at <= ?").bind(ts),
-      db
-        .prepare("INSERT INTO exchange_tickets (code, token, event, expires_at) VALUES (?, ?, 'github_login', ?)")
-        .bind(ticket, token, ts + TICKET_TTL_MS),
-    ])
-    return redirectWithHash(state.origin, state.return_to, { auth_code: ticket })
-  }
-
-  // ---------- GitHub binding: confirm with the session that started it ----------
-  if (request.method === "POST" && path === "/account/github/link-confirm") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-    const code = typeof body.value.code === "string" ? body.value.code.trim() : ""
-    if (!/^[a-f0-9]{32,128}$/.test(code)) {
-      return jsonResponse({ error: "无效的绑定凭证" }, 400, cors)
-    }
-
-    // consumed whatever happens next, so a code that reached the wrong browser cannot be retried
-    const ticket = await db
-      .prepare(
-        `DELETE FROM github_link_tickets WHERE code = ? AND expires_at > ?
-         RETURNING user_id, github_id, github_login, github_name, github_avatar_url`,
-      )
-      .bind(code, ts)
-      .first<{
-        user_id: string
-        github_id: string
-        github_login: string
-        github_name: string | null
-        github_avatar_url: string | null
-      }>()
-    if (!ticket) return jsonResponse({ error: "绑定已过期，请重新绑定 GitHub" }, 400, cors)
-    if (ticket.user_id !== auth.user.id) {
-      return jsonResponse({ error: "这次绑定不是从当前账号发起的，已取消" }, 403, cors)
-    }
-    if (auth.user.github) {
-      if (auth.user.github.id === ticket.github_id) {
-        return jsonResponse({ user: toPublicUser(auth.user) }, 200, cors)
-      }
-      return jsonResponse({ error: "当前账号已经绑定了其他 GitHub 账号，请先解绑" }, 409, cors)
-    }
-
-    try {
-      await db
-        .prepare(
-          `UPDATE users
-           SET github_id = ?, github_login = ?, github_name = ?, github_avatar_url = ?, updated_at = ?
-           WHERE id = ? AND github_id IS NULL`,
-        )
-        .bind(ticket.github_id, ticket.github_login, ticket.github_name, ticket.github_avatar_url, ts, auth.user.id)
-        .run()
-    } catch (err) {
-      if (isUniqueConstraintError(err)) {
-        return jsonResponse({ error: "这个 GitHub 账号已经绑定到其他账户了" }, 409, cors)
-      }
-      throw err
-    }
-    const updated = await findUserById(db, auth.user.id)
-    return jsonResponse({ user: toPublicUser(updated!) }, 200, cors)
-  }
-
-  // ---------- bind username + password to an existing (e.g. GitHub) account ----------
-  if (request.method === "POST" && path === "/account/bind-password") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-
-    if (auth.user.username || auth.user.passwordHash) {
-      return jsonResponse({ error: "当前账号已经设置过用户名和密码" }, 409, cors)
-    }
-
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-
-    const u = validateUsername(body.value.username)
-    if (!u.ok) return jsonResponse({ error: u.error }, 400, cors)
-    const p = validatePassword(body.value.password)
-    if (!p.ok) return jsonResponse({ error: p.error }, 400, cors)
-
-    const passwordHash = await hashPassword(p.value)
-    try {
-      const res = await db
-        .prepare(
-          `UPDATE users
-           SET username = ?, username_lower = ?, password_hash = ?, updated_at = ?
-           WHERE id = ? AND username_lower IS NULL AND password_hash IS NULL`,
-        )
-        .bind(u.display, u.key, passwordHash, ts, auth.user.id)
-        .run()
-      if ((res.meta.changes ?? 0) === 0) {
-        return jsonResponse({ error: "当前账号已经设置过用户名和密码" }, 409, cors)
-      }
-    } catch (err) {
-      if (isUniqueConstraintError(err)) {
-        return jsonResponse({ error: "这个用户名已经被注册了" }, 409, cors)
-      }
-      throw err
-    }
-
-    const updated = await findUserById(db, auth.user.id)
-    return jsonResponse({ user: toPublicUser(updated!) }, 200, cors)
-  }
-
-  // ---------- change password ----------
-  if (request.method === "POST" && path === "/account/password") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    if (!auth.user.passwordHash) {
-      return jsonResponse({ error: "当前账号尚未设置密码" }, 400, cors)
-    }
-
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-
-    const current = typeof body.value.currentPassword === "string" ? body.value.currentPassword : ""
-    const next = validatePassword(body.value.newPassword)
-    if (!current) return jsonResponse({ error: "请输入当前密码" }, 400, cors)
-    if (!next.ok) return jsonResponse({ error: next.error }, 400, cors)
-
-    const ok = await verifyPassword(current, auth.user.passwordHash)
-    if (!ok) return jsonResponse({ error: "当前密码不正确" }, 401, cors)
-
-    // other devices are signed out: a changed password is often a reaction to a leaked one
-    await db.batch([
-      db
-        .prepare("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?")
-        .bind(await hashPassword(next.value), ts, auth.user.id),
-      db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(auth.user.id, auth.tokenHash),
-    ])
-    return jsonResponse({ ok: true }, 200, cors)
-  }
-
-  // ---------- unbind GitHub (only if password login is already configured) ----------
-  if (request.method === "POST" && path === "/account/unbind-github") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    if (!auth.user.github) {
-      return jsonResponse({ error: "当前账号未绑定 GitHub" }, 400, cors)
-    }
-    if (!auth.user.username || !auth.user.passwordHash) {
-      return jsonResponse({ error: "请先绑定用户名和密码，再解绑 GitHub，以免无法登录" }, 400, cors)
-    }
-
-    await db
-      .prepare(
-        `UPDATE users
-         SET github_id = NULL, github_login = NULL, github_name = NULL, github_avatar_url = NULL, updated_at = ?
-         WHERE id = ?`,
-      )
-      .bind(ts, auth.user.id)
-      .run()
-    const updated = await findUserById(db, auth.user.id)
-    return jsonResponse({ user: toPublicUser(updated!) }, 200, cors)
-  }
-
-  // ---------- progress: get ----------
-  if (request.method === "GET" && path === "/progress") {
-    const auth = await authenticate(request, db, now())
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    const progress = await readProgress(db, auth.user.id)
-    return jsonResponse(progress, 200, cors)
-  }
-
-  // ---------- progress: union merge (used on first login from local device) ----------
-  if (request.method === "POST" && path === "/progress/merge") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-
-    const incoming = sanitizeDoneMap(body.value.done, ts)
-    const current = await readProgress(db, auth.user.id)
+  // ---------- union merge: a device's guest progress, on first sign-in ----------
+  if (method === "POST" && path === "/v1/progress/merge") {
+    const body = await readJson(c.request)
+    if (!body) return json({ error: "请求格式不正确" }, 400, cors)
+    const incoming = sanitizeDoneMap(body.done, c.now)
+    const current = await readProgress(c, s.user.id, s.app)
     let count = Object.keys(current.done).length
     const stmts: D1PreparedStatementLike[] = []
-
     for (const [k, v] of Object.entries(incoming)) {
       if (!(k in current.done)) {
-        if (count >= MAX_PROGRESS_KEYS) break
+        if (count >= MAX_ITEMS) break
         count++
         stmts.push(
-          db
+          c.db
             .prepare(
-              `INSERT INTO progress (user_id, lesson_key, completed_at) VALUES (?, ?, ?)
-               ON CONFLICT(user_id, lesson_key) DO UPDATE SET completed_at = MIN(completed_at, excluded.completed_at)`,
+              `INSERT INTO progress (user_id, app, item_key, completed_at) VALUES (?, ?, ?, ?)
+               ON CONFLICT(user_id, app, item_key) DO UPDATE SET completed_at = MIN(completed_at, excluded.completed_at)`,
             )
-            .bind(auth.user.id, k, v),
+            .bind(s.user.id, s.app, k, v),
         )
       } else if (v < current.done[k]) {
         stmts.push(
-          db
-            .prepare("UPDATE progress SET completed_at = ? WHERE user_id = ? AND lesson_key = ? AND completed_at > ?")
-            .bind(v, auth.user.id, k, v),
+          c.db
+            .prepare("UPDATE progress SET completed_at = ? WHERE user_id = ? AND app = ? AND item_key = ? AND completed_at > ?")
+            .bind(v, s.user.id, s.app, k, v),
         )
       }
     }
-
-    if (stmts.length > 0) {
-      await db.batch(stmts)
-      return jsonResponse(await readProgress(db, auth.user.id), 200, cors)
-    }
-    return jsonResponse(current, 200, cors)
+    if (stmts.length === 0) return json(current, 200, cors)
+    await c.db.batch(stmts)
+    return json(await readProgress(c, s.user.id, s.app), 200, cors)
   }
 
-  // ---------- progress: explicit delta patch (set / remove individual lessons) ----------
-  if (request.method === "PATCH" && path === "/progress") {
-    const ts = now()
-    const auth = await authenticate(request, db, ts)
-    if (!auth) return jsonResponse({ error: "请先登录" }, 401, cors)
-    const body = await readJsonBody(request)
-    if (!body.ok) return jsonResponse({ error: body.error }, body.status, cors)
-
-    const changes = sanitizeProgressChanges(body.value.changes, ts)
-    if (!changes) return jsonResponse({ error: "缺少有效的进度变更" }, 400, cors)
-
-    const current = await readProgress(db, auth.user.id)
+  // ---------- explicit changes: set or clear individual items ----------
+  if (method === "PATCH" && path === "/v1/progress") {
+    const body = await readJson(c.request)
+    const changes = body ? sanitizeProgressChanges(body.changes, c.now) : null
+    if (!changes) return json({ error: "缺少有效的进度变更" }, 400, cors)
+    const current = await readProgress(c, s.user.id, s.app)
     let count = Object.keys(current.done).length
     const stmts: D1PreparedStatementLike[] = []
-
     for (const [k, v] of Object.entries(changes)) {
       if (v === null) {
         if (k in current.done) {
           count--
-          stmts.push(db.prepare("DELETE FROM progress WHERE user_id = ? AND lesson_key = ?").bind(auth.user.id, k))
+          stmts.push(
+            c.db.prepare("DELETE FROM progress WHERE user_id = ? AND app = ? AND item_key = ?").bind(s.user.id, s.app, k),
+          )
         }
       } else if (current.done[k] !== v) {
         if (!(k in current.done)) {
-          if (count >= MAX_PROGRESS_KEYS) continue
+          if (count >= MAX_ITEMS) continue
           count++
         }
         stmts.push(
-          db
+          c.db
             .prepare(
-              `INSERT INTO progress (user_id, lesson_key, completed_at) VALUES (?, ?, ?)
-               ON CONFLICT(user_id, lesson_key) DO UPDATE SET completed_at = excluded.completed_at`,
+              `INSERT INTO progress (user_id, app, item_key, completed_at) VALUES (?, ?, ?, ?)
+               ON CONFLICT(user_id, app, item_key) DO UPDATE SET completed_at = excluded.completed_at`,
             )
-            .bind(auth.user.id, k, v),
+            .bind(s.user.id, s.app, k, v),
         )
       }
     }
-
-    if (stmts.length > 0) {
-      await db.batch(stmts)
-      return jsonResponse(await readProgress(db, auth.user.id), 200, cors)
-    }
-    return jsonResponse(current, 200, cors)
+    if (stmts.length === 0) return json(current, 200, cors)
+    await c.db.batch(stmts)
+    return json(await readProgress(c, s.user.id, s.app), 200, cors)
   }
 
-  return jsonResponse({ error: "Not Found" }, 404, cors)
+  return json({ error: "Not Found" }, 404, cors)
+}
+
+// ---------------------------------------------------------------- entry
+
+export async function handleRequest(request: Request, env: Env, opts: RequestOptions = {}): Promise<Response> {
+  const url = new URL(request.url)
+  const c: Ctx = {
+    request,
+    url,
+    db: env.DB,
+    apps: loadApps(env.APPS),
+    now: (opts.now ?? Date.now)(),
+  }
+  const path = url.pathname.replace(/\/+$/, "") || "/"
+  if (path === "/health") return json({ ok: true }, 200, corsHeaders(c))
+  if (path === "/v1" || path.startsWith("/v1/")) return handleApi(c, path)
+  return handleAccountCenter(c, path)
 }
