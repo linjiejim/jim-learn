@@ -31,5 +31,5 @@ origins = ["https://ohmwork.linjiejim.com", "http://localhost:5273", "http://127
 [[d1_databases]]
 binding = "DB"
 database_name = "jim-account"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "339cf288-9270-42fc-8f14-b3b6ce7f35d4"
 migrations_dir = "migrations"
