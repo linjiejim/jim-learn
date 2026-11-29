@@ -69,7 +69,7 @@ function layout(title: string, body: string): string {
 <style>${CSS}</style>
 </head>
 <body><main>
-<p class="brand">账号中心 · 一个账号通用于 Jim 的各个站点</p>
+<p class="brand">账号中心</p>
 ${body}
 </main></body>
 </html>`
@@ -111,7 +111,7 @@ export function signInPage(opts: {
   const register = mode === "register" && ctx
   const title = register ? "注册" : "登录"
   const lead = ctx
-    ? `${register ? "注册" : "登录"}后回到 <strong>${esc(ctx.app.name)}</strong>。这个账号在 Jim 的其他站点也能直接用。`
+    ? `${register ? "注册" : "登录"}后，<strong>${esc(ctx.app.name)}</strong> 的学习进度会保存在账号里，换设备或清缓存也不会丢。`
     : "登录后可以修改密码。"
   const form = `<form method="post" action="${ctx ? "/authorize" : "/login"}">
 ${ctx ? hiddenFields(ctx) : ""}<input type="hidden" name="action" value="${register ? "register" : "login"}">
@@ -136,7 +136,7 @@ ${
           ? `<a href="/authorize?${esc(authorizeQuery(ctx))}">已有账号？登录</a>`
           : `<a href="/authorize?${esc(authorizeQuery(ctx, { mode: "register" }))}">没有账号？注册</a>`
       }${backLink(ctx)}</div>`
-    : `<p class="note">还没有账号？在用这个账号的站点里点「登录」，就能注册。</p>`
+    : `<p class="note">还没有账号？在课程页面点「登录同步进度」就能注册。</p>`
   return layout(title, `<h1>${title}</h1>\n<p>${lead}</p>\n${alerts(opts)}${form}\n${links}`)
 }
 
@@ -170,7 +170,7 @@ ${alerts(opts)}<h2>修改密码</h2>
 <label for="confirm">确认新密码</label>
 <input id="confirm" name="confirm" type="password" autocomplete="new-password" required maxlength="128">
 <button type="submit">更新密码</button>
-<p class="note">更新后，其他设备和站点上的登录都会失效，需要重新登录。</p>
+<p class="note">更新后，其他设备上的登录都会失效，需要重新登录。</p>
 </form>
 <h2>退出</h2>
 <form method="post" action="/logout"><button type="submit" class="secondary">退出账号中心</button></form>`,

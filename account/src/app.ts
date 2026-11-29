@@ -432,7 +432,7 @@ async function handleAccountCenter(c: Ctx, path: string): Promise<Response> {
         .bind(await hashPassword(next.value), c.now, user.id),
       c.db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, s.session.tokenHash),
     ])
-    return page(200, { notice: "密码已更新。其他设备和站点上的登录已失效，需要重新登录。" })
+    return page(200, { notice: "密码已更新。其他设备上的登录已失效，需要重新登录。" })
   }
 
   if (method === "POST" && path === "/logout") {
