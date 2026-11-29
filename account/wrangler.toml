@@ -22,11 +22,11 @@ routes = [
   { pattern = "account.jimlin.me", custom_domain = true },
 ]
 
-# 站点登记：每个站点一段。origins 是允许接收登录凭证、调用 /v1 接口的来源。
-# localhost 两项留给上线前的联调；站点正式开放登录后删掉再部署一次。
+# 站点登记：每个站点一段。origins 是允许接收登录凭证、调用 /v1 接口的来源，只放线上地址；
+# 本地开发连的是 npm run dev:worker 起的本地账号服务，它自己登记了 localhost。
 [vars.APPS.ohmwork]
 name = "Ohmwork"
-origins = ["https://ohmwork.linjiejim.com", "http://localhost:5273", "http://127.0.0.1:5273"]
+origins = ["https://ohmwork.linjiejim.com"]
 
 [[d1_databases]]
 binding = "DB"
