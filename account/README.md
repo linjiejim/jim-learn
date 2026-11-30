@@ -61,8 +61,9 @@ Jim 的各个站点共用的一套账号：用户名 + 密码，学习进度按�
 ## 本地运行
 
 ```bash
-npm run dev:account     # 本仓库根目录：http://127.0.0.1:8787，SQLite 存在 .account.sqlite
-npx jim-learn-account   # 课程仓库里（装了 jim-learn 之后）：同一个服务
+npm run dev:account          # 本仓库根目录：http://127.0.0.1:8787，SQLite 存在 .account.sqlite
+npx jim-learn-account        # 课程仓库里（装了 jim-learn 之后）：同一个服务
+npx jim-learn-account vite   # 同上，再带着 VITE_ACCOUNT_BASE 跑 vite；各门课的 npm run dev:account 就是这个
 ```
 
 默认登记 `courses.ts` 里每门课的本地地址（`devOrigins`）；要别的就用环境变量 `APPS`（JSON）覆盖。`PORT`、`DB_FILE` 也可以改。

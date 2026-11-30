@@ -76,6 +76,8 @@ void account.init() // 每个页面一次：处理从账号中心回来的 #acct
 
 React 里用 `useSyncExternalStore(account.subscribe, account.getState)` 就能拿到状态。Ohmwork、Headroom 的 `src/auth/` 和 Turnery 的 `app/src/auth/` 是完整的例子。
 
+本地联调加一条 `"dev:account": "jim-learn-account vite"`（见「本地联调」），`.gitignore` 加 `.account.sqlite*`。
+
 **4. 打开。** 课程仓库 Settings → Secrets and variables → Actions → Variables 新增 `VITE_ACCOUNT_BASE` = `https://account.jimlin.me`，构建时带上它，重新部署网站，登录入口才出现。
 
 ### 测试
@@ -96,17 +98,58 @@ const back = await svc.register(authorizeUrl, "alice")
 
 ## 本地联调
 
-```bash
-npx jim-learn-account   # 在课程仓库里：本地账号中心 http://127.0.0.1:8787
+各门课的约定一样：`npm run dev` 纯本地，不连任何账号服务，clone 下来就能跑；联调登录和同步用 `npm run dev:account`：
+
+```json
+"dev:account": "jim-learn-account vite"
 ```
 
-零依赖，Node 22.18 以上直接跑，自动建表，数据存在当前目录的 `.account.sqlite`（记得加进 `.gitignore`）。默认登记 `courses.ts` 里每门课的 `devOrigins`；别的端口用环境变量覆盖：
+`jim-learn-account` 先在 <http://127.0.0.1:8787> 起本地账号中心，再带着 `VITE_ACCOUNT_BASE=http://127.0.0.1:8787` 跑后面的命令，命令退出时一起停。它零依赖，Node 22.18 以上直接跑，自动建表，数据存在当前目录的 `.account.sqlite`（记得加进 `.gitignore`），默认登记 `courses.ts` 里每门课的 `devOrigins`。两门课同时联调时，后起的那个发现端口上已经是本地账号中心，就直接用它，和线上一样一个账号通用。
+
+只起账号中心、不带命令：`npx jim-learn-account`（本仓库里是 `npm run dev:account`）。可以用环境变量改：
 
 ```bash
-APPS='{"my-course":{"name":"My course","origins":["http://localhost:5300"]}}' PORT=8787 DB_FILE=.account.sqlite npx jim-learn-account
+PORT=8787 DB_FILE=.account.sqlite APPS='{"my-course":{"name":"My course","origins":["http://localhost:5300"]}}' npx jim-learn-account
 ```
 
-然后让网站连它：`VITE_ACCOUNT_BASE=http://127.0.0.1:8787 npm run dev`。在本仓库里是 `npm run dev:account`。
+## 各门课保持一致的地方
+
+账号这件事上，各门课只在外观和进度映射上不同，其余照下面做。新课照抄任意一门现有课程的 `auth/` 目录最省事。
+
+- **流程和状态**：全部走客户端核心。状态 `disabled`（没配账号中心）/ `loading` / `guest` / `authenticated`，同步状态 `idle` / `syncing` / `synced` / `offline`。
+- **存储键**：`<课程 id>:token`、`:user`、`:progress-owner`、`:progress-pending`（localStorage），`:pending-login`（sessionStorage），由 `storagePrefix` 决定，见 `storageKeys()`。课程自己的进度存在哪由课程定。
+- **开发环境**：见上一节。
+- **测试**：每门课至少覆盖这四种场景，用 `jim-learn/testing`：
+  1. 没配账号中心：不显示登录，不发请求，进度照常存本地；
+  2. 账号中心连不上：照常能学，进度存本地，登录后的改动排队，连上后传上去；
+  3. 第一次登录：本机游客的进度并进账号；
+  4. 退出登录：本机的会话清掉、服务端的会话注销，再经账号中心退出。
+- **文案**：意思和下表一致，中英文都有。课程界面上已经有的词（比如「课」「卡」）可以换成自己的。
+
+| 用在哪 | 中文 | English |
+| --- | --- | --- |
+| 游客的登录入口 | 登录同步进度 | Sign in to sync progress |
+| 课尾的登录按钮（有课尾栏的课） | 登录 | Sign in |
+| 离线图标的标签 | 离线 | Offline |
+| 没有用户名时的称呼 | 学习者 | Learner |
+| 账号对话框标题 | 账号与进度同步 | Account and progress sync |
+| 当前账号 | 当前账号：{名字} | Signed in as {name} |
+| 同步中 / 已同步 / 离线 | 正在同步… / 已与云端同步 / 暂时连不上，联网后自动补传 | Syncing… / Synced / Offline for now. Changes upload when you're back online. |
+| 按钮 | 立即同步 · 账号中心 · 退出登录 | Sync now · Account center · Sign out |
+| 改密码 | 修改密码请到账号中心。 | Change your password in the account center. |
+| `storage-blocked` | 浏览器禁止了本地存储，无法登录 | Your browser blocks local storage, so you can't sign in. |
+| `signed-in`（已同步） | 已登录，学习进度已同步 | Signed in. Your progress is synced. |
+| `signed-in`（排队中） | 已登录，本地进度稍后自动上传 | Signed in. Progress on this device will upload shortly. |
+| `link-expired` | 这个登录链接已失效，请重新登录 | This sign-in link has expired. Sign in again. |
+| `sign-in-failed`，`status` 为 0 | 连不上账号中心，检查网络后重试 | Can't reach the account center. Check your connection and try again. |
+| `sign-in-failed`，其他 | 登录失败，请重新登录 | Sign-in failed. Try again. |
+| `session-expired`（后台上传时） | 登录已过期，进度留在这台设备上 | Your sign-in expired. Progress stays on this device. |
+| `session-expired`（立即同步时） | 登录已过期，请重新登录 | Your sign-in expired. Sign in again. |
+| `synced` | 学习进度已同步 | Progress synced |
+| `sync-failed` | 同步失败，检查网络后重试 | Sync failed. Check your connection and try again. |
+| `signed-out-offline` | 已退出登录，进度留在这台设备上 | Signed out. Progress stays on this device. |
+
+账号中心返回的错误文字（`serverMessage`）是中文，不直接给学习者看：英文页上会冒出中文。
 
 ## 课程总入口
 
