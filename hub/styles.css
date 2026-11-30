@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "./jim-theme.css";
+
+/* Tailwind scans the rendered cards' classes from here; index.html and main.ts are scanned by default. */
+@source "./render.ts";
+
+/* The appearance button shows where it goes: a moon on a light page, a sun on a dark one. */
+[data-appearance-toggle] [data-when="dark"] {
+  display: none;
+}
+.dark [data-appearance-toggle] [data-when="dark"] {
+  display: block;
+}
+.dark [data-appearance-toggle] [data-when="light"] {
+  display: none;
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>交互式课程 · Jim Lin</title>
+    <meta name="description" content="Jim Lin 的交互式课程：__COURSE_NAMES__。能拖、能调、数值真算的小模型，配一步步的讲解。" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Before first paint, so a dark page never flashes light (appearance.ts explains the choice).
+      try {
+        const chosen = localStorage.getItem("jim-learn:appearance")
+        const dark = chosen ? chosen === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
+        document.documentElement.classList.toggle("dark", dark)
+      } catch {}
+    </script>
+    <script type="module" src="/main.ts"></script>
+  </head>
+  <body>
+    <header class="sticky top-0 z-(--z-sticky) border-b bg-background/95 backdrop-blur-sm">
+      <div class="mx-auto flex h-12 max-w-[1200px] items-center gap-2 px-(--space-page) max-sm:px-4">
+        <a href="/" class="flex items-center gap-2 rounded-sm text-body font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <img src="/favicon.svg" alt="" class="size-6" />
+          交互式课程
+        </a>
+        <span class="flex-1"></span>
+        <a href="https://github.com/linjiejim/jim-learn" class="inline-flex h-(--control-md) items-center rounded-md px-2.5 text-small text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">GitHub</a>
+        <button type="button" data-appearance-toggle class="inline-flex size-(--control-md) items-center justify-center rounded-md text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <svg data-when="light" aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+          <svg data-when="dark" aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-[1200px] px-(--space-page) pb-10 pt-(--space-page) max-sm:px-4 max-sm:pt-4">
+      <div class="max-w-2xl pb-(--space-section) pt-6 lg:pt-10">
+        <h1 class="text-display font-semibold sm:text-hero">动手学的交互式课程</h1>
+        <p class="mt-4 text-reading text-muted-foreground">
+          能拖、能调、数值真算的小模型，配一步步的讲解。__COURSE_COUNT__ 门课共用一个账号：登录后学习进度在各设备间同步，不登录也能完整地学。
+        </p>
+      </div>
+      __COURSES__
+    </main>
+
+    <footer class="mx-auto flex w-full max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-1 border-t px-(--space-page) py-6 text-small text-muted-foreground max-sm:px-4">
+      <a href="https://account.jimlin.me" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">账号中心</a>
+      <a href="https://github.com/linjiejim/jim-learn" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">源代码（MIT）</a>
+      <span class="flex-1"></span>
+      <a href="https://jimlin.me" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Jim Lin</a>
+    </footer>
+  </body>
+</html>
