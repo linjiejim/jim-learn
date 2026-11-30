@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # type check (client and Worker), tests, and account/wrangler.toml in step with courses.ts
+      - run: npm run check
+      # what a Release tarball would hold: the package must import and its bin must start
+      - run: npm run build
+      - run: node --input-type=module -e "await import('./dist/client/src/index.js'); await import('./dist/testing/index.js'); await import('./dist/courses.js')"
+      - run: npm pack --dry-run
+      - run: npm run build:hub
+      # the Worker itself still bundles (no Cloudflare login needed for a dry run)
+      - run: npm ci
+        working-directory: account
+      - run: npx wrangler deploy --dry-run --outdir /tmp/worker-bundle
+        working-directory: account
