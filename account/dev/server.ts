@@ -1,36 +1,38 @@
+#!/usr/bin/env node
 /**
- * Zero-dependency local account service (Node 22+): the same handleRequest as the Cloudflare Worker, backed by
- * Node's built-in SQLite (node:sqlite) with the D1 migrations in worker/migrations/. Data persists in
- * .worker.sqlite at the repo root. No Cloudflare account needed.
+ * Zero-dependency local account service (Node 22.18+): the same handleRequest as the Cloudflare Worker, backed by
+ * Node's built-in SQLite (node:sqlite) with the D1 migrations in account/migrations/. No Cloudflare account needed.
+ *
+ * In this repository: `npm run dev:account`. In a course: `npx jim-learn-account` (the package's bin).
  *
  * Optional env vars:
  *   PORT=8787
- *   DB_FILE=/path/to/local.sqlite
+ *   DB_FILE=.account.sqlite                                                    # default: in the current directory
  *   APPS='{"ohmwork":{"name":"Ohmwork","origins":["http://localhost:5273"]}}'   # site registry (JSON)
+ *
+ * Without APPS every course in courses.ts is registered with its dev origins (localhost only).
  */
 import http from "node:http"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
-import { createSqliteD1 } from "./sqlite-d1.mjs"
-import { handleRequest } from "./src/app.ts"
+import { accountApps } from "../../courses.ts"
+import { handleRequest } from "../src/app.ts"
+import type { Env } from "../src/types.ts"
+import { createSqliteD1 } from "./sqlite-d1.ts"
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const dbFile = process.env.DB_FILE || path.resolve(__dirname, "../.worker.sqlite")
+const dbFile = path.resolve(process.env.DB_FILE || ".account.sqlite")
 const port = Number(process.env.PORT || 8787)
 
 const { db: DB, close: closeDb } = createSqliteD1(dbFile)
 
-const env = {
+const env: Env = {
   DB,
-  APPS: process.env.APPS || {
-    ohmwork: { name: "Ohmwork", origins: ["http://localhost:5273", "http://127.0.0.1:5273"] },
-  },
+  APPS: process.env.APPS || accountApps(undefined, "devOrigins"),
 }
 
 const server = http.createServer(async (req, res) => {
   try {
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
     const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined
     // keep the host the browser used: the account center compares form Origins against it
     const fullUrl = new URL(req.url || "/", `http://${req.headers.host || `127.0.0.1:${port}`}`)
@@ -63,6 +65,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   console.log(`[account] listening on http://127.0.0.1:${port} (sqlite: ${dbFile})`)
+  if (!process.env.APPS) console.log(`[account] apps: ${Object.keys(env.APPS as object).join(", ")} (set APPS to override)`)
 })
 
 process.on("SIGTERM", () => {

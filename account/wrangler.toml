@@ -1,14 +1,15 @@
 # Jim 的账号服务（Cloudflare Worker + D1）：账号中心 + 各站点的进度同步，部署在 Jim 个人 Cloudflare 账号，
-# 域名 account.jimlin.me。多个站点共用一套账号，接入方式见 worker/README.md。
+# 域名 account.jimlin.me。多个站点共用一套账号，接入方式见 account/README.md。
 # 为什么不用 *.workers.dev：在中国大陆基本打不开；linjiejim.com 的 DNS 在 DNSPod，Worker 挂不上去。
 # Worker 必须部署在 jimlin.me 这个 zone 所在的 Cloudflare 账户里，首次部署时自动建记录和证书。
 #
+# 以下命令都在 account/ 目录里执行（npm ci 装好 wrangler）。
 # 1. 登录个人账号（本机默认登录的是另一个账号，别切换）：npx wrangler auth create personal，
 #    再 npx wrangler auth activate personal <仓库根目录>；或用只授权个人账户的 API token，见 README → 部署
 # 2. 创建 D1 数据库：npx wrangler d1 create jim-account，把返回的 database_id 填到下面
 # 3. 建表：npx wrangler d1 migrations apply jim-account --remote
 # 4. 部署：npx wrangler deploy
-# 5. 站点侧：Ohmwork 仓库 Settings → Variables → Actions 新增 VITE_ACCOUNT_BASE = https://account.jimlin.me，
+# 5. 站点侧：课程仓库 Settings → Variables → Actions 新增 VITE_ACCOUNT_BASE = https://account.jimlin.me，
 #    再部署一次站点，登录入口才会出现。
 
 name = "jim-account"
@@ -22,11 +23,21 @@ routes = [
   { pattern = "account.jimlin.me", custom_domain = true },
 ]
 
-# 站点登记：每个站点一段。origins 是允许接收登录凭证、调用 /v1 接口的来源，只放线上地址；
-# 本地开发连的是 npm run dev:worker 起的本地账号服务，它自己登记了 localhost。
+# 站点登记：每个站点一段，从仓库根目录的 courses.ts 生成。origins 是允许接收登录凭证、调用 /v1 接口的来源，
+# 只放线上地址；本地开发连的是 jim-learn-account 起的本地账号服务，它自己登记了 localhost。
+# >>> registry (generated from courses.ts by `npm run registry`; edit courses.ts, not this block)
 [vars.APPS.ohmwork]
 name = "Ohmwork"
 origins = ["https://ohmwork.linjiejim.com"]
+
+[vars.APPS.turnery]
+name = "Turnery"
+origins = ["https://turnery.linjiejim.com"]
+
+[vars.APPS.headroom]
+name = "Headroom"
+origins = ["https://headroom.linjiejim.com"]
+# <<< registry
 
 [[d1_databases]]
 binding = "DB"

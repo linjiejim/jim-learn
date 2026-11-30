@@ -1,0 +1,70 @@
+/*
+ * The course registry: every course in the series, once. Adding a course means adding an entry here and
+ * running `npm run registry` (it rewrites the site registry in account/wrangler.toml; CI fails while the two
+ * disagree). The course hub (hub/) lists these, the local account service (`jim-learn-account`) registers
+ * their dev origins, and a course's "same series" links can import them from "jim-learn/courses".
+ */
+
+export type CourseStatus = "live" | "building"
+
+export interface Course {
+  /** The app id in the account center's registry: a lowercase letter, then 1–31 lowercase letters, digits or `-`. */
+  id: string
+  name: string
+  /** What the course teaches, in a few Chinese words. */
+  subtitle: string
+  /** The same in English. */
+  subtitleEn: string
+  /** One sentence for the hub. */
+  summary: string
+  url: string
+  status: CourseStatus
+  /** Allowed to sign in through the account center and call /v1. Production origins only. */
+  origins: string[]
+  /** Registered only by the local account service, for `npm run dev` on this course. */
+  devOrigins: string[]
+}
+
+export const COURSES: readonly Course[] = [
+  {
+    id: "ohmwork",
+    name: "Ohmwork",
+    subtitle: "电子电路",
+    subtitleEn: "Electronics",
+    summary: "用能动手拨弄的仿真和动画学电子电路，从电压电流到传感器、射频与 PCB。",
+    url: "https://ohmwork.linjiejim.com",
+    status: "live",
+    origins: ["https://ohmwork.linjiejim.com"],
+    devOrigins: ["http://localhost:5273", "http://127.0.0.1:5273"],
+  },
+  {
+    id: "turnery",
+    name: "Turnery",
+    subtitle: "工业建模",
+    subtitleEn: "CAD modeling",
+    summary: "讲概念、不绑定软件的 3D 工业建模课，每个概念配一个能亲手操作的 3D 场景，真实零件按特征树一步步重建。",
+    url: "https://turnery.linjiejim.com",
+    status: "live",
+    origins: ["https://turnery.linjiejim.com"],
+    devOrigins: ["http://localhost:5287", "http://127.0.0.1:5287"],
+  },
+  {
+    id: "headroom",
+    name: "Headroom",
+    subtitle: "系统设计",
+    subtitleEn: "System design",
+    summary: "用能拖、能调、数值真算的小模型学系统设计：排队、缓存、重试、复制、分片。",
+    url: "https://headroom.linjiejim.com",
+    status: "building",
+    origins: ["https://headroom.linjiejim.com"],
+    devOrigins: ["http://localhost:5283", "http://127.0.0.1:5283"],
+  },
+]
+
+/** The account center's site registry for these courses: production origins, or the dev ones for the local service. */
+export function accountApps(
+  courses: readonly Course[] = COURSES,
+  which: "origins" | "devOrigins" = "origins",
+): Record<string, { name: string; origins: string[] }> {
+  return Object.fromEntries(courses.map((c) => [c.id, { name: c.name, origins: [...c[which]] }]))
+}

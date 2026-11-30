@@ -1,0 +1,59 @@
+{
+  "name": "jim-learn",
+  "version": "0.1.0",
+  "description": "Jim 的课程系列共用的部分：账号中心（account.jimlin.me）、站点用的客户端核心、课程登记表和课程总入口",
+  "license": "MIT",
+  "author": "Lin Jie (linjiejim)",
+  "homepage": "https://github.com/linjiejim/jim-learn#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/linjiejim/jim-learn.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/client/src/index.d.ts",
+      "default": "./dist/client/src/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./courses": {
+      "types": "./dist/courses.d.ts",
+      "default": "./dist/courses.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "jim-learn-account": "dist/account/dev/server.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R account/migrations dist/account/migrations && chmod +x dist/account/dev/server.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p account --noEmit",
+    "registry": "node scripts/registry.ts",
+    "check": "npm run typecheck && npm test && node scripts/registry.ts --check",
+    "dev:account": "node account/dev/server.ts",
+    "dev:hub": "vite --config hub/vite.config.ts",
+    "build:hub": "vite build --config hub/vite.config.ts",
+    "preview:hub": "vite preview --config hub/vite.config.ts"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.19.0",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

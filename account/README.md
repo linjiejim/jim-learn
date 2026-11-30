@@ -1,6 +1,6 @@
 # 账号服务（account.jimlin.me）
 
-Jim 的各个站点共用的一套账号：用户名 + 密码，学习进度按站点分开存。Cloudflare Worker + D1，部署在 Jim 个人的 Cloudflare 账号。代码暂时放在 Ohmwork 仓库里，第二个站点接入时再拆成独立仓库；域名和接口不变，拆仓库对用户没有影响。
+Jim 的各个站点共用的一套账号：用户名 + 密码，学习进度按站点分开存。Cloudflare Worker + D1，部署在 Jim 个人的 Cloudflare 账号。代码原来在 Ohmwork 仓库的 `worker/`，2026-11-30 连同历史搬到这里；域名、数据库和接口都没变，搬家对用户没有影响。
 
 - **账号中心**（`https://account.jimlin.me`）：登录、注册、修改密码的页面都在这里，**密码只在这里输入**，站点永远拿不到。登录状态存在账号中心自己的 HttpOnly Cookie 里。
 - **统一登录**：站点把访客送到账号中心，登录后带一次性凭证跳回站点，站点换成自己的会话。已经登录过账号中心的人，到别的站点点「登录」只需点一下「以 xxx 继续」，不用再输密码。
@@ -10,7 +10,7 @@ Jim 的各个站点共用的一套账号：用户名 + 密码，学习进度按�
 
 ## 接入一个新站点
 
-1. 在 `wrangler.toml` 加一段登记，然后 `npx wrangler deploy`：
+1. 在仓库根目录的 `courses.ts` 加一项，`npm run registry` 重新生成 `wrangler.toml` 的登记段，然后部署（见仓库 README → 部署）。生成出来是这样：
 
    ```toml
    [vars.APPS.my-site]           # app id：小写字母开头，2–32 位小写字母、数字、连字符
@@ -18,7 +18,7 @@ Jim 的各个站点共用的一套账号：用户名 + 密码，学习进度按�
    origins = ["https://my-site.linjiejim.com"]
    ```
 
-2. 站点前端按下面的流程实现登录（Ohmwork 的实现在 `src/auth/`，可以照抄）。
+2. 站点前端用这个仓库的客户端核心（`jim-learn` 包，见仓库 README → 接入一个新站点），它实现了下面的流程。不用 JavaScript 的站点照下面自己实现。
 
 ### 登录流程（OAuth 授权码 + PKCE 的精简版）
 
@@ -61,11 +61,12 @@ Jim 的各个站点共用的一套账号：用户名 + 密码，学习进度按�
 ## 本地运行
 
 ```bash
-npm run dev:worker   # 仓库根目录执行：http://127.0.0.1:8787，SQLite 存在 .worker.sqlite
+npm run dev:account     # 本仓库根目录：http://127.0.0.1:8787，SQLite 存在 .account.sqlite
+npx jim-learn-account   # 课程仓库里（装了 jim-learn 之后）：同一个服务
 ```
 
-站点登记用环境变量 `APPS`（JSON）覆盖，默认只登记了 `ohmwork`（`http://localhost:5273`）。
+默认登记 `courses.ts` 里每门课的本地地址（`devOrigins`）；要别的就用环境变量 `APPS`（JSON）覆盖。`PORT`、`DB_FILE` 也可以改。
 
 ## 部署
 
-步骤写在 `wrangler.toml` 开头。数据库建表脚本在 `migrations/`。
+步骤写在 `wrangler.toml` 开头和仓库 README → 部署。数据库建表脚本在 `migrations/`。
