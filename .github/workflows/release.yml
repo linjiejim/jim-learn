@@ -1,5 +1,5 @@
 # Push a tag vX.Y.Z (matching package.json's version) to publish jim-learn-X.Y.Z.tgz as a GitHub Release asset.
-# Courses depend on that URL (README → 分发). Published versions are never replaced: bump the version instead.
+# Courses depend on that URL (docs/distribution.md). Published versions are never replaced: bump the version instead.
 name: Release
 
 on:

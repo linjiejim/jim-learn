@@ -20,7 +20,7 @@ import { MAX_ITEMS, sanitizeDoneMap, sanitizeProgressChanges, validatePassword, 
  * - Site API (/v1, JSON, CORS for registered origins, Bearer token). The site exchanges the code plus its PKCE
  *   verifier for a session of its own app, then reads and writes that app's progress only.
  *
- * Sites are registered in wrangler.toml [vars.APPS]; see worker/README.md.
+ * Sites are registered in wrangler.toml [vars.APPS]; see docs/protocol.md.
  */
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30 // 30 days, renewed once half is used

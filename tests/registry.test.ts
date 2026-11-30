@@ -38,6 +38,28 @@ describe("course registry", () => {
   })
 })
 
+describe("README", () => {
+  it("lists every course: live ones link to their site, the rest are marked 建设中 and link nowhere", () => {
+    const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8")
+    for (const c of COURSES) {
+      const line = readme.split("\n").find((l) => l.includes(`**${c.name}**`) || l.includes(`**[${c.name}](`))
+      expect(line, `README lists ${c.name}`).toBeTruthy()
+      if (c.status === "live") expect(line).toContain(`[${c.name}](${c.url})`)
+      else {
+        expect(line).toContain("建设中")
+        expect(line).not.toContain("](http")
+      }
+    }
+  })
+
+  it("points only at docs that exist", () => {
+    const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8")
+    const links = [...readme.matchAll(/\]\((docs\/[^)#]+)/g)].map((m) => m[1]!)
+    expect(links.length).toBeGreaterThan(0)
+    for (const l of links) expect(fs.existsSync(new URL(`../${l}`, import.meta.url)), l).toBe(true)
+  })
+})
+
 describe("course hub", () => {
   it("lists every course; live ones link to the site, the rest don't link anywhere yet", () => {
     const html = renderCourses(COURSES)

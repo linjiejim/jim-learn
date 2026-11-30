@@ -1,5 +1,5 @@
 /*
- * The account center's addresses and its /v1 site API (account/README.md has the protocol). No UI words here:
+ * The account center's addresses and its /v1 site API (docs/protocol.md has the protocol). No UI words here:
  * errors carry the status and the server's message, and each site decides what to tell the learner.
  */
 

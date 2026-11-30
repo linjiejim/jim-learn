@@ -1,7 +1,7 @@
 /*
  * jim-learn: the client side of Jim's shared account center (account.jimlin.me), for every course in the series.
  * No framework, no UI words, no i18n: each course keeps its own UI, copy and progress model, and plugs them in.
- * See README.md → 接入一个新站点.
+ * See docs/integrate.md.
  */
 export {
   createAccountClient,

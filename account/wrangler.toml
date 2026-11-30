@@ -1,11 +1,11 @@
 # Jim 的账号服务（Cloudflare Worker + D1）：账号中心 + 各站点的进度同步，部署在 Jim 个人 Cloudflare 账号，
-# 域名 account.jimlin.me。多个站点共用一套账号，接入方式见 account/README.md。
+# 域名 account.jimlin.me。多个站点共用一套账号，协议见 docs/protocol.md，接入见 docs/integrate.md。
 # 为什么不用 *.workers.dev：在中国大陆基本打不开；linjiejim.com 的 DNS 在 DNSPod，Worker 挂不上去。
 # Worker 必须部署在 jimlin.me 这个 zone 所在的 Cloudflare 账户里，首次部署时自动建记录和证书。
 #
 # 以下命令都在 account/ 目录里执行（npm ci 装好 wrangler）。
 # 1. 登录个人账号（本机默认登录的是另一个账号，别切换）：npx wrangler auth create personal，
-#    再 npx wrangler auth activate personal <仓库根目录>；或用只授权个人账户的 API token，见 README → 部署
+#    再 npx wrangler auth activate personal <仓库根目录>；或用只授权个人账户的 API token，见 docs/deploy.md
 # 2. 创建 D1 数据库：npx wrangler d1 create jim-account，把返回的 database_id 填到下面
 # 3. 建表：npx wrangler d1 migrations apply jim-account --remote
 # 4. 部署：npx wrangler deploy
