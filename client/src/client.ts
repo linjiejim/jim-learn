@@ -189,6 +189,8 @@ export function createAccountClient(options: AccountClientOptions): AccountClien
   const listeners = new Set<() => void>()
   let initPromise: Promise<void> | null = null
   let flushPromise: Promise<boolean> | null = null
+  /** The connection came back while a flush was running: run one more when it ends. */
+  let flushAgain = false
   let teardown: (() => void) | null = null
   let disposed = false
 
@@ -280,6 +282,10 @@ export function createAccountClient(options: AccountClientOptions): AccountClien
   function flushPending(): Promise<boolean> {
     flushPromise ??= runFlush().finally(() => {
       flushPromise = null
+      if (flushAgain) {
+        flushAgain = false
+        void flushPending()
+      }
     })
     return flushPromise
   }
@@ -333,7 +339,10 @@ export function createAccountClient(options: AccountClientOptions): AccountClien
       void flushPending()
     })
     const onOnline = () => {
-      if (state.status === "authenticated") void flushPending()
+      if (state.status !== "authenticated") return
+      // A flush still running was likely started offline and is about to fail: go again after it.
+      if (flushPromise) flushAgain = true
+      void flushPending()
     }
     window.addEventListener("online", onOnline)
     teardown = () => {

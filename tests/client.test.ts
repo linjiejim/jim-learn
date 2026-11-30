@@ -176,6 +176,18 @@ describe("account center unreachable", () => {
     expect(localStorage.getItem(KEYS.progressPending)).toBeNull()
   })
 
+  it("sends the queue when the connection comes back while the failed upload is still settling", async () => {
+    const c = await signInFresh("flapping")
+    svc.offline.add("*")
+    progress.set("a/one", true)
+    // the request has failed but the flush hasn't finished; the connection is already back
+    svc.offline.clear()
+    window.dispatchEvent(new Event("online"))
+    await vi.waitFor(() => expect(c.getState().syncState).toBe("synced"))
+    expect(await svc.serverDone(APP, "flapping")).toEqual(["a/one"])
+    expect(localStorage.getItem(KEYS.progressPending)).toBeNull()
+  })
+
   it("stays a guest, offline, when a stored session can't be checked and no user is cached", async () => {
     localStorage.setItem(KEYS.token, "some-token")
     svc.offline.add("*")
