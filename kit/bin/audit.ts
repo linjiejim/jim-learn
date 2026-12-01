@@ -31,7 +31,21 @@ try {
     const page = await browser.newPage({ viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: 1, isMobile: phone, hasTouch: phone })
     await page.goto(base + "/")
     await page.waitForSelector("main, h1")
-    const results = await page.evaluate(auditLessons, lessons)
+    // one lesson at a time: the dev server may reload the page under us (Vite optimizing a dependency it just met
+    // in a lesson's chunk); then wait for the page to come back and check that lesson again
+    const results = []
+    for (const key of lessons) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          results.push(...(await page.evaluate(auditLessons, [key])))
+          break
+        } catch (e) {
+          if (attempt >= 3 || !/context was destroyed|navigation/i.test(String(e))) throw e
+          await page.waitForLoadState("load")
+          await page.waitForSelector("main, h1")
+        }
+      }
+    }
     for (const r of results) {
       if (r.issues.length) found += r.issues.length
       console.log(`${width}px  ${r.key}  ${r.draft ? "not written yet, skipped" : `${r.widgets} widgets${r.issues.length ? "" : "  ok"}`}`)

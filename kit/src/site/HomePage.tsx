@@ -117,7 +117,8 @@ export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }
 
       {shortcuts.length > 0 && (
         <Section title={t.home.reference}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          {/* three reference pages sit in one row (Ohmwork), two in two (Headroom) */}
+          <div className={shortcuts.length >= 3 ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
             {shortcuts.map((s) => (
               <Link key={s.to} to={to(s.to)} className="rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
                 <div className="flex items-center gap-2">

@@ -41,11 +41,11 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.0/jim-learn-0.2.0.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.1/jim-learn-0.2.1.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
-react-router-dom 7 的课再单独装一个同版本的 `react-router`（npm 会去重成一份）。
+课程直接从 `react-router` 引路由（v7 的 react-router-dom 只是它的转出口），不要再装 react-router-dom：两个都装的话，单独升级其中一个就会装出两份 react-router，kit 的外壳读不到课程的路由。
 
 **2. 样式。** `src/index.css` 只剩两行：
 
@@ -77,6 +77,7 @@ export const course = defineCourse({
   content: import.meta.glob("/src/content/*/*.mdx"),       // 中文 <课>.mdx，英文在旁边 <课>.en.mdx
   films: import.meta.glob("/src/films/*/*/Film.tsx"),
   accountBase: import.meta.env.VITE_ACCOUNT_BASE,           // 没配就是纯本地
+  preview: import.meta.env.DEV,                             // 没发布的语言只在开发环境看得到
   colors: { series: SERIES_COLORS, signal: DEFAULT_SIGNAL }, // src/lab/colors.ts
   mdx: { Guess, Predict },                                  // 课程自己加的 MDX 组件
 })
@@ -84,7 +85,7 @@ export const course = defineCourse({
 
 glob 必须写在课程里：Vite 只在课程源码里展开 `import.meta.glob`。`main.tsx` 在路由外面包 `<CourseProvider course={course}>`，`Toaster`、`TooltipProvider` 从 `jim-learn/kit/ui` 拿。
 
-**5. 路由。** 页面挂两遍，中文在根，英文在 `/en`（没发布的语言只在开发环境能看到，链接不会变）：
+**5. 路由。** 页面挂两遍，中文在根，英文在 `/en`。英文没发布时只在开发环境挂上（`defineCourse` 的 `preview` 同理）；线上的 `/en/…` 落到中文的 404，链接以后也不用改：
 
 ```tsx
 function pages() {
@@ -97,7 +98,7 @@ function pages() {
   ]
 }
 <Route element={<Shell />}>
-  <Route path="en">{pages()}</Route>
+  {(SITE.published?.en || import.meta.env.DEV) && <Route path="en">{pages()}</Route>}
   {pages()}
 </Route>
 ```
@@ -129,7 +130,7 @@ function pages() {
 
 **6. 工具包。** `src/lab/index.ts` 先 `export * from "jim-learn/kit/lab"`，再导出课程自己的零件（电路图、流量图、仿真）。组件照旧 `import … from "@/lab"`，不用改。
 
-**7. 构建和测试。** `vite.config.ts` 用 `sitePages(seo, { root: import.meta.dirname })`，`test.setupFiles` 写 `["jim-learn/kit/testing/setup"]`。课程冒烟测试用 `renderLesson` + `checkLesson`，分享卡用 `staleOgCards`。设计守卫和对比度检查仍是 jim-uiux 的文件，留在课程里，`design-guard.config.json` 的 `themeFiles` 指向 `node_modules/jim-learn/dist/kit/styles/theme.css`。
+**7. 构建和测试。** `vite.config.ts` 用 `sitePages(seo, { root: import.meta.dirname })`，`test.setupFiles` 写 `["jim-learn/kit/testing/setup"]`，并让 jim-learn 也经过 Vite：`test.server.deps.inline: ["jim-learn"]`（测试文件自己 import `react-router` 时，否则 Node 和 Vite 各解析出一份 react-router，外壳读不到测试里的 `MemoryRouter`）。课程冒烟测试用 `renderLesson` + `checkLesson`，分享卡用 `staleOgCards`。设计守卫和对比度检查仍是 jim-uiux 的文件，留在课程里，`design-guard.config.json` 的 `themeFiles` 指向 `node_modules/jim-learn/dist/kit/styles/theme.css`。
 
 ## 几个取舍和理由
 
