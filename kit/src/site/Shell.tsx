@@ -14,7 +14,7 @@ import { AccountDialog } from "../account/AccountDialog.tsx"
 import { LocaleContext, LocalePathContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { glossaryText } from "../glossary.ts"
 import { DEFAULT_LOCALE, LANG_TAG, LOCALE_NAME, localeOf, stripLocale, withLocale, type Locale } from "../locale.ts"
-import { Outlet, useLocation, useNavigate } from "../router.ts"
+import { Outlet, useHref, useLocation, useNavigate, useNavigationType } from "../router.ts"
 
 /**
  * An entry at the top of the sidebar and in ⌘K's 页面, in the current language: a page of the course's own
@@ -80,6 +80,12 @@ export interface ShellProps {
   onSwitchLocale?: (locale: Locale) => void
   /** Name the browser tab from the course's seo on every navigation (default). Off for a course that names its own. */
   syncTitle?: boolean
+  /**
+   * Where back and forward leave the reader. "top" (default): every page starts at the top, as a new one does.
+   * "router": where they were, put back by the course's router (react-router's <ScrollRestoration> in a data
+   * router, Turnery), so the shell keeps its hands off.
+   */
+  scrollOnBack?: "top" | "router"
 }
 
 /** What a page can ask of the shell around it: is it a wide page, is the sidebar shown, show it or open the drawer. */
@@ -97,20 +103,16 @@ export function useShellLayout(): ShellLayout {
 }
 
 /**
- * The sidebar toggle for a wide page's own bar: from md up it folds the sidebar away or brings it back
- * (remembered); narrower, it opens the drawer.
+ * The sidebar toggle for a wide page's own bar: from md up it brings the folded sidebar back (remembered); while
+ * the sidebar is shown, the button at its own top folds it away again, so the bar doesn't repeat it right beside.
+ * Narrower, it opens the drawer.
  */
 export function SidebarToggle({ className }: { className?: string }) {
   const layout = useShellLayout()
   return (
     <>
-      {layout.wide && (
-        <IconButton
-          label={layout.sidebarOpen ? strings().collapseSidebar : strings().expandSidebar}
-          aria-pressed={layout.sidebarOpen}
-          className={cn("max-md:hidden", className)}
-          onClick={() => layout.setSidebarOpen(!layout.sidebarOpen)}
-        >
+      {layout.wide && !layout.sidebarOpen && (
+        <IconButton label={strings().expandSidebar} className={cn("max-md:hidden", className)} onClick={() => layout.setSidebarOpen(true)}>
           <PanelLeft />
         </IconButton>
       )}
@@ -132,6 +134,15 @@ function useRouted() {
     },
     [navigate],
   )
+}
+
+/**
+ * A site path as the address bar shows it, for a link's href: with the router's basename (Turnery's /en), so
+ * opening it in a new tab or prefetching it by its href lands on the same page. Clicks still go through the router.
+ */
+function useSiteHref() {
+  const root = useHref("/")
+  return React.useCallback((path: string) => (root === "/" ? path : path === "/" ? root : `${root.replace(/\/$/, "")}${path}`), [root])
 }
 
 /** The course's mark: its stroke (site.mark) on a filled rounded square. */
@@ -191,6 +202,7 @@ function CurriculumNav() {
   const progress = course.progress.useProgress()
   const locale = useLocale()
   const to = useLocalePath()
+  const href = useSiteHref()
   const t = useKitText()
   const { STAGES, stageText, chapterText, lessonText, chapterPath, lessonPath } = course.curriculum
   const [, , activeChapter, activeLesson] = path.split("/")
@@ -207,7 +219,7 @@ function CurriculumNav() {
                   icon={<chapter.icon />}
                   label={chapterText(chapter, locale).title}
                   active={open && !activeLesson}
-                  href={to(chapterPath(chapter.id))}
+                  href={href(to(chapterPath(chapter.id)))}
                   onClick={routed(to(chapterPath(chapter.id)))}
                   trailing={
                     <span className="tabular text-caption text-faint-foreground">
@@ -228,7 +240,7 @@ function CurriculumNav() {
                             icon={progress.isDone(key) ? <CircleCheck className="text-success" /> : written ? <Circle className="text-faint-foreground" /> : <CircleDashed className="text-faint-foreground" />}
                             label={lessonText(key, lesson, locale).title}
                             active={activeLesson === lesson.slug}
-                            href={to(lessonPath(key))}
+                            href={href(to(lessonPath(key)))}
                             onClick={routed(to(lessonPath(key)))}
                             trailing={written ? undefined : <span className="text-caption text-faint-foreground">{t.lesson.draft}</span>}
                           />
@@ -250,6 +262,7 @@ function SideNav({ props, onSearch }: { props: ShellProps; onSearch: () => void 
   const path = stripLocale(useLocation().pathname)
   const routed = useRouted()
   const to = useLocalePath()
+  const href = useSiteHref()
   const t = useKitText()
   return (
     <>
@@ -264,7 +277,7 @@ function SideNav({ props, onSearch }: { props: ShellProps; onSearch: () => void 
               icon={<p.icon />}
               label={p.label}
               active={path === p.path || (!p.exact && p.path !== "/" && path.startsWith(`${p.path}/`))}
-              href={to(p.path)}
+              href={href(to(p.path))}
               onClick={routed(to(p.path))}
             />
           ),
@@ -502,13 +515,18 @@ export function Shell(props: ShellProps) {
   useLanguageHint(locale, props.onSwitchLocale)
   const [open, setOpen] = useCommandPalette()
   const content = React.useRef<HTMLDivElement>(null)
+  const navigation = useNavigationType()
+  const routerScroll = props.scrollOnBack === "router" && navigation === "POP"
   // a new page starts at the top (the document, or the main area on a wide page), unless its address names a
-  // section that is already there; a page whose sections come later (a lesson loading) scrolls to them itself
+  // section that is already there; a page whose sections come later (a lesson loading) scrolls to them itself.
+  // Back, forward and the first load are the course's router's to restore when it asks for that.
   React.useEffect(() => {
+    if (routerScroll) return
     const target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null
     if (target) return target.scrollIntoView({ block: "start" })
     window.scrollTo(0, 0)
     content.current?.parentElement?.scrollTo(0, 0)
+    // routerScroll is read for this navigation only: a change of it alone is no new page
   }, [pathname, hash])
   // tables, formulas and wide pictures scroll sideways on a phone: on every page, fade the edge that hides more
   React.useEffect(() => (content.current ? watchEdgeFades(content.current) : undefined), [])
@@ -575,6 +593,8 @@ export function Shell(props: ShellProps) {
         sidebar={<SideNav props={props} onSearch={props.onSearch ?? (() => setOpen(true))} />}
         footer={<SidebarFooter account={props.account} />}
         hidden={wide && !sidebarOpen}
+        // on a wide page the sidebar's own button folds it away, like the page's SidebarToggle (no icon rail there)
+        onCollapse={wide ? () => layout.setSidebarOpen(false) : undefined}
         // pages scroll the document (the phone's address bar folds away, a tap on the iOS status bar goes to the
         // top); a wide page is an app-like frame that fills the window and scrolls inside
         scroll={wide ? "inside" : "document"}
