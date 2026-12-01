@@ -8,5 +8,5 @@
     "rootDir": ".",
     "outDir": "dist"
   },
-  "include": ["client/src", "testing", "account/src", "account/dev", "courses.ts"]
+  "include": ["client/src", "testing", "kit/src", "kit/bin", "account/src", "account/dev", "courses.ts"]
 }

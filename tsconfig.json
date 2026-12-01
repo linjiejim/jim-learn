@@ -13,7 +13,8 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": ["node"],
+    "jsx": "react-jsx"
   },
-  "include": ["client", "testing", "account/src", "account/dev", "courses.ts", "scripts", "hub", "tests", "vitest.config.ts"]
+  "include": ["client", "testing", "kit/src", "kit/bin", "kit/tests", "account/src", "account/dev", "courses.ts", "scripts", "hub", "tests", "vitest.config.ts"]
 }

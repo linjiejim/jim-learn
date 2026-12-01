@@ -1,7 +1,7 @@
 {
   "name": "jim-learn",
-  "version": "0.1.0",
-  "description": "Jim 的课程系列共用的部分：账号中心（account.jimlin.me）、站点用的客户端核心、课程登记表和课程总入口",
+  "version": "0.2.0",
+  "description": "Jim 的课程系列共用的部分：账号中心（account.jimlin.me）、站点用的客户端核心、课程登记表、课程总入口，以及各门课共用的底座 kit",
   "license": "MIT",
   "author": "Lin Jie (linjiejim)",
   "homepage": "https://github.com/linjiejim/jim-learn#readme",
@@ -26,17 +26,71 @@
       "types": "./dist/courses.d.ts",
       "default": "./dist/courses.js"
     },
+    "./kit": {
+      "types": "./dist/kit/src/index.d.ts",
+      "default": "./dist/kit/src/index.js"
+    },
+    "./kit/shell": {
+      "types": "./dist/kit/src/shell.d.ts",
+      "default": "./dist/kit/src/shell.js"
+    },
+    "./kit/config": {
+      "types": "./dist/kit/src/config.d.ts",
+      "default": "./dist/kit/src/config.js"
+    },
+    "./kit/ui": {
+      "types": "./dist/kit/src/ui/index.d.ts",
+      "default": "./dist/kit/src/ui/index.js"
+    },
+    "./kit/lib": {
+      "types": "./dist/kit/src/lib/index.d.ts",
+      "default": "./dist/kit/src/lib/index.js"
+    },
+    "./kit/lab": {
+      "types": "./dist/kit/src/lab/index.d.ts",
+      "default": "./dist/kit/src/lab/index.js"
+    },
+    "./kit/films": {
+      "types": "./dist/kit/src/films/index.d.ts",
+      "default": "./dist/kit/src/films/index.js"
+    },
+    "./kit/vite": {
+      "types": "./dist/kit/src/vite.d.ts",
+      "default": "./dist/kit/src/vite.js"
+    },
+    "./kit/og": {
+      "types": "./dist/kit/src/og.d.ts",
+      "default": "./dist/kit/src/og.js"
+    },
+    "./kit/testing": {
+      "types": "./dist/kit/src/testing/index.d.ts",
+      "default": "./dist/kit/src/testing/index.js"
+    },
+    "./kit/testing/setup": {
+      "types": "./dist/kit/src/testing/setup.d.ts",
+      "default": "./dist/kit/src/testing/setup.js"
+    },
+    "./kit/styles.css": {
+      "style": "./dist/kit/styles/kit.css",
+      "default": "./dist/kit/styles/kit.css"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
-    "jim-learn-account": "dist/account/dev/server.js"
+    "jim-learn-account": "dist/account/dev/server.js",
+    "jim-learn-films": "dist/kit/bin/films.js",
+    "jim-learn-og": "dist/kit/bin/og.js",
+    "jim-learn-audit": "dist/kit/bin/audit.js"
   },
   "files": [
     "dist"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css",
+    "./dist/kit/src/testing/setup.js"
+  ],
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R account/migrations dist/account/migrations && chmod +x dist/account/dev/server.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R account/migrations dist/account/migrations && mkdir -p dist/kit/styles dist/kit/films && cp kit/styles/*.css dist/kit/styles/ && cp kit/films/*.py dist/kit/films/ && chmod +x dist/account/dev/server.js dist/kit/bin/*.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p account --noEmit",
     "registry": "node scripts/registry.ts",
@@ -46,11 +100,102 @@
     "build:hub": "vite build --config hub/vite.config.ts",
     "preview:hub": "vite preview --config hub/vite.config.ts"
   },
+  "peerDependencies": {
+    "@mdx-js/react": "^3.1.1",
+    "@testing-library/react": "^16.3.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "katex": "^0.16.47",
+    "lucide-react": ">=1.68",
+    "playwright-core": "^1.64.0",
+    "radix-ui": "^1.8.1",
+    "react": ">=19",
+    "react-dom": ">=19",
+    "react-router": ">=7 <9",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.0",
+    "tailwindcss": "^4.3.4",
+    "vite": ">=7",
+    "vitest": ">=4"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "react-router": {
+      "optional": true
+    },
+    "radix-ui": {
+      "optional": true
+    },
+    "lucide-react": {
+      "optional": true
+    },
+    "cmdk": {
+      "optional": true
+    },
+    "sonner": {
+      "optional": true
+    },
+    "class-variance-authority": {
+      "optional": true
+    },
+    "clsx": {
+      "optional": true
+    },
+    "tailwind-merge": {
+      "optional": true
+    },
+    "@mdx-js/react": {
+      "optional": true
+    },
+    "katex": {
+      "optional": true
+    },
+    "tailwindcss": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    },
+    "playwright-core": {
+      "optional": true
+    },
+    "@testing-library/react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",
+    "@mdx-js/react": "^3.1.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/culori": "^4.0.1",
+    "@types/mdx": "^2.0.14",
     "@types/node": "^22.19.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "culori": "^4.0.2",
     "jsdom": "^31.0.1",
+    "katex": "^0.16.47",
+    "lucide-react": "^1.85.0",
+    "playwright-core": "^1.65.1",
+    "radix-ui": "^1.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.7",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

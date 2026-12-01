@@ -3,10 +3,10 @@
 课程仓库按版本安装这个包，依赖写成 Release 附件的地址：
 
 ```json
-"jim-learn": "https://github.com/linjiejim/jim-learn/releases/download/v0.1.0/jim-learn-0.1.0.tgz"
+"jim-learn": "https://github.com/linjiejim/jim-learn/releases/download/v0.2.0/jim-learn-0.2.0.tgz"
 ```
 
-包里有三个入口：`jim-learn`（客户端核心）、`jim-learn/testing`（测试工具）、`jim-learn/courses`（课程登记表），外加命令 `jim-learn-account`（本地账号中心）。
+包里有三个不依赖框架的入口：`jim-learn`（客户端核心）、`jim-learn/testing`（测试工具）、`jim-learn/courses`（课程登记表），外加命令 `jim-learn-account`（本地账号中心）。从 0.2.0 起还有各门课共用的底座 `jim-learn/kit` 和它的几个子入口、命令 `jim-learn-audit`、`jim-learn-og`、`jim-learn-films`（[kit](kit.md)）。kit 的 React 等依赖都是可选的 peer 依赖，只用前三个入口的课不会被拉进来。
 
 ## 为什么这样
 

@@ -44,7 +44,7 @@ void account.init() // 每个页面一次：处理从账号中心回来的 #acct
 // 界面：account.subscribe / getState() 读状态；startLogin()、syncNow()、signOut() 是三个动作
 ```
 
-React 里用 `useSyncExternalStore(account.subscribe, account.getState)` 就能拿到状态。Ohmwork、Headroom 的 `src/auth/` 和 Turnery 的 `app/src/auth/` 是完整的例子。
+React 里用 `useSyncExternalStore(account.subscribe, account.getState)` 就能拿到状态。用 [kit](kit.md) 的课不用自己接：`defineCourse` 的 `accountBase` 就是这一步，界面和文案都在 kit 里（`kit/src/account/`）。Ohmwork 的 `src/auth/` 和 Turnery 的 `app/src/auth/` 是自己接的完整例子。
 
 客户端核心守着两条约定，有测试（`tests/client.test.ts`）：
 
