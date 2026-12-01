@@ -1,5 +1,5 @@
 import * as React from "react"
-import { createAccountClient, type AccountClient, type AccountNotice, type AccountState, type PublicUser } from "../../../client/src/index.ts"
+import type { AccountClient, AccountNotice, AccountState, PublicUser } from "../../../client/src/index.ts"
 import { notify } from "../ui/toast.tsx"
 import type { ProgressStore } from "../progress.ts"
 import type { KitText } from "../text.ts"
@@ -11,7 +11,13 @@ import type { KitText } from "../text.ts"
  *
  * Without an account center address (VITE_ACCOUNT_BASE unset) nothing runs and no sign-in shows: the site is
  * local-only, in development too. `npm run dev:account` starts a local account center and sets it.
+ *
+ * The client core is imported only when it is first needed, and never without an account center: a course's
+ * bundler gives it a chunk of its own, so it isn't part of the code every page needs before it can show. Without
+ * an address every method below returns at once, as the client core itself would.
  */
+
+const loadClientCore = () => import("../../../client/src/index.ts")
 
 export type { PublicUser }
 export type AuthStatus = AccountState["status"]
@@ -62,6 +68,9 @@ export function createAccountStore(opts: AccountStoreOptions): AccountStore {
   let state = initialState()
   let dialog: AuthState["dialog"] = "none"
   let client: AccountClient | null = null
+  let clientPromise: Promise<AccountClient> | null = null
+  /** Bumped by resetAuthForTest, so a client still loading for an earlier test isn't kept. */
+  let generation = 0
   const listeners = new Set<() => void>()
 
   function publish() {
@@ -101,22 +110,36 @@ export function createAccountStore(opts: AccountStoreOptions): AccountStore {
 
   let navigateExternal: (url: string) => void = (url) => window.location.assign(url)
 
-  /** Made on first use, so a test can point it at its account service first. */
-  function account(): AccountClient {
-    if (!client) {
-      const { progress } = opts
-      const c = createAccountClient({
-        base: base(),
-        app: opts.app,
-        storagePrefix: opts.storagePrefix,
-        progress: { read: progress.readDoneSnapshot, replace: progress.replaceProgress, onChange: progress.onLocalProgressChange },
-        onNotice: tell,
-        navigate: (url) => navigateExternal(url),
+  /** Made on first use, so a test can point it at its account service first. Only called with an account center. */
+  function account(): Promise<AccountClient> {
+    if (!clientPromise) {
+      const made = generation
+      clientPromise = loadClientCore().then(({ createAccountClient }) => {
+        const { progress } = opts
+        const c = createAccountClient({
+          base: base(),
+          app: opts.app,
+          storagePrefix: opts.storagePrefix,
+          progress: { read: progress.readDoneSnapshot, replace: progress.replaceProgress, onChange: progress.onLocalProgressChange },
+          onNotice: tell,
+          navigate: (url) => navigateExternal(url),
+        })
+        if (made !== generation) {
+          c.dispose()
+          throw new Error("account store was reset while its client loaded")
+        }
+        c.subscribe(publish)
+        client = c
+        return c
       })
-      c.subscribe(publish)
-      client = c
     }
-    return client
+    return clientPromise
+  }
+
+  /** Runs a client method, or nothing without an account center (the client core would do nothing either). */
+  const withClient = (run: (c: AccountClient) => Promise<void>) => async () => {
+    if (!isSyncEnabled()) return
+    await run(await account())
   }
 
   function subscribe(cb: () => void) {
@@ -129,10 +152,10 @@ export function createAccountStore(opts: AccountStoreOptions): AccountStore {
 
   return {
     useAuth: () => React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot),
-    initAuth: () => account().init(),
-    startLogin: () => account().startLogin(),
-    syncNow: () => account().syncNow(),
-    signOut: () => account().signOut(),
+    initAuth: withClient((c) => c.init()),
+    startLogin: withClient((c) => c.startLogin()),
+    syncNow: withClient((c) => c.syncNow()),
+    signOut: withClient((c) => c.signOut()),
     openAccountDialog() {
       dialog = "account"
       publish()
@@ -151,8 +174,10 @@ export function createAccountStore(opts: AccountStoreOptions): AccountStore {
       navigateExternal = fn ?? ((url) => window.location.assign(url))
     },
     resetAuthForTest() {
+      generation++
       client?.dispose()
       client = null
+      clientPromise = null
       dialog = "none"
       state = initialState()
       listeners.forEach((l) => l())
