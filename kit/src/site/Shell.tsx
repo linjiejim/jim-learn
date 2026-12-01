@@ -433,7 +433,7 @@ function SearchPalette({ props, open, onOpenChange }: { props: ShellProps; open:
  * Only once a second language is published (site.published).
  */
 function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
-  const { pathname, search, hash } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const locale = useLocale()
   const { published } = useCourse()
@@ -443,7 +443,9 @@ function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
     <button
       type="button"
       lang={LANG_TAG[other]}
-      onClick={() => (onSwitch ? onSwitch(other) : navigate(withLocale(stripLocale(pathname), other) + search + hash))}
+      // no #section: the two languages' sections have different ids, and right after a sign-in the router may still
+      // hold the #acct_code the account client already took out of the address bar
+      onClick={() => (onSwitch ? onSwitch(other) : navigate(withLocale(stripLocale(pathname), other) + search))}
       className="h-(--control-sm) shrink-0 rounded-md px-1.5 text-small text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
     >
       {other === "en" ? "EN" : "中文"}
@@ -500,10 +502,11 @@ export function Shell(props: ShellProps) {
   useLanguageHint(locale, props.onSwitchLocale)
   const [open, setOpen] = useCommandPalette()
   const content = React.useRef<HTMLDivElement>(null)
-  // a new page starts at the top (the document, or the main area on a wide page); an address with #section is
-  // left to the page, which scrolls to it
+  // a new page starts at the top (the document, or the main area on a wide page), unless its address names a
+  // section that is already there; a page whose sections come later (a lesson loading) scrolls to them itself
   React.useEffect(() => {
-    if (hash) return
+    const target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null
+    if (target) return target.scrollIntoView({ block: "start" })
     window.scrollTo(0, 0)
     content.current?.parentElement?.scrollTo(0, 0)
   }, [pathname, hash])
