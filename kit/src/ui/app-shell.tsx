@@ -18,6 +18,12 @@ import { Tooltip } from "./tooltip.tsx"
  * bar of its own; the drawer can be controlled from outside (`mobileOpen`); NavItem takes `target` and passes
  * the click event, so an item can be a real link that the app routes itself. The root carries
  * data-sidebar="open|collapsed|hidden" and the group/shell class for pages that adapt to the room they get.
+ *
+ * `scroll="document"`: the page scrolls the document instead of an inner box, the sidebar and the phone top bar
+ * stay put with position: sticky. On phones that lets the browser's address bar collapse and a tap on the iOS
+ * status bar go back to the top; scrolling, find-in-page and anchors behave like any web page. "inside" (the
+ * jim-uiux default) keeps the app-like frame where only the main area scrolls. Either way --shell-top is the
+ * height of what is pinned above the page (the 48px bar on phones), so `Page fill` and anchors can allow for it.
  */
 const KEY = "sidebar:collapsed"
 const ShellCtx = React.createContext<{ collapsed: boolean; closeMobile: () => void }>({ collapsed: false, closeMobile: () => {} })
@@ -32,6 +38,7 @@ export function AppShell({
   mobileBar = true,
   mobileOpen: mobileOpenProp,
   onMobileOpenChange,
+  scroll = "inside",
 }: {
   sidebar: React.ReactNode
   brand: React.ReactNode
@@ -47,7 +54,10 @@ export function AppShell({
   /** Control the drawer from outside (a toggle in the page's own bar). */
   mobileOpen?: boolean
   onMobileOpenChange?: (open: boolean) => void
+  /** Who scrolls: the document (pages that read like pages) or the main area inside a fixed frame (app-like). */
+  scroll?: "document" | "inside"
 }) {
+  const doc = scroll === "document"
   const [collapsed, setCollapsed] = React.useState(() => typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "1")
   const [mobileOpenState, setMobileOpenState] = React.useState(false)
   const mobileOpen = mobileOpenProp ?? mobileOpenState
@@ -73,13 +83,18 @@ export function AppShell({
     })
   }
   return (
-    <div className="group/shell flex h-dvh overflow-hidden" data-sidebar={hidden ? "hidden" : collapsed ? "collapsed" : "open"}>
+    <div
+      className={cn("group/shell flex", doc ? "min-h-dvh" : "h-dvh overflow-hidden", mobileBar ? "[--shell-top:3rem] md:[--shell-top:0px]" : "[--shell-top:0px]")}
+      data-sidebar={hidden ? "hidden" : collapsed ? "collapsed" : "open"}
+      data-scroll={scroll}
+    >
       <ShellCtx.Provider value={{ collapsed, closeMobile: () => {} }}>
         {!hidden && (
           <aside
             className={cn(
               "flex shrink-0 flex-col border-r bg-sunken transition-[width] duration-(--duration-base) ease-out max-md:hidden",
               collapsed ? "w-14" : "w-60",
+              doc && "sticky top-0 h-dvh self-start",
             )}
           >
             <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
@@ -97,7 +112,7 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         {mobileBar && (
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:hidden">
+          <div className={cn("flex h-12 shrink-0 items-center gap-2 border-b px-2 md:hidden", doc && "sticky top-0 z-(--z-sticky) bg-background")}>
             <IconButton label={s().openMenu} onClick={() => setMobileOpen(true)}>
               <Menu />
             </IconButton>
@@ -105,7 +120,7 @@ export function AppShell({
             {actions}
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className={doc ? "flex-1" : "min-h-0 flex-1 overflow-y-auto"}>{children}</div>
       </div>
 
       <DialogPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen}>

@@ -18,6 +18,13 @@ export function watchEdgeFades(root: HTMLElement): () => void {
   const seen = new Set<HTMLElement>()
   const resize = new ResizeObserver((entries) => entries.forEach((e) => mark(e.target as HTMLElement)))
   const scan = () => {
+    // a long-lived root (the whole app's content) sees pages come and go: let go of what left the page
+    for (const el of seen) {
+      if (el.isConnected) continue
+      seen.delete(el)
+      resize.unobserve(el)
+      if (el.firstElementChild) resize.unobserve(el.firstElementChild)
+    }
     root.querySelectorAll<HTMLElement>(SCROLLERS).forEach((el) => {
       if (seen.has(el)) return
       seen.add(el)

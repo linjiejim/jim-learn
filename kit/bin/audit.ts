@@ -2,8 +2,8 @@
 /*
  * jim-learn-audit: the layout check, run from the course root against its dev server. For every written lesson,
  * at a desktop and a phone width, each widget is checked in its first state and after picking every segmented
- * option and flipping every switch: SVG text overlapping other text, text drawn outside its SVG, content
- * overflowing the card, NaN in the text, and the page scrolling sideways.
+ * option and flipping every switch: SVG text overlapping other text, text drawn outside its SVG, a plot's label
+ * sitting on a plotted line or a dot, content overflowing the card, NaN in the text, and the page scrolling sideways.
  *
  *   jim-learn-audit [--url http://localhost:5283] [--prefix queueing/] [--width 1280,390]
  *

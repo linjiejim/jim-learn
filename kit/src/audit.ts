@@ -34,6 +34,39 @@ export async function auditLessons(keys: string[]): Promise<AuditResult[]> {
           if (w > 2 && h > 3 && w * h > Math.min(a.width * a.height, b.width * b.height) * 0.15) issues.add(`[${title}] overlap: "${texts[i].t}" × "${texts[j].t}"`)
         }
     }
+    // a plot's own labels (markers, reference lines) must not sit on a plotted line or a dot
+    for (const svg of lab.querySelectorAll("svg[data-plot]")) {
+      const strokes = [...svg.querySelectorAll<SVGPathElement>("path")].filter((p) => p.getAttribute("stroke") && p.getAttribute("fill") === "none")
+      const dots = [...svg.querySelectorAll("circle")].map((c) => c.getBoundingClientRect())
+      // lines are clipped to the plot frame: what lies beyond it isn't drawn
+      const clip = svg.querySelector("clipPath rect")
+      const ctmSvg = (svg as SVGSVGElement).getScreenCTM()
+      const frame = clip && ctmSvg ? (() => {
+        const n = (a: string) => Number(clip.getAttribute(a))
+        const p0 = new DOMPoint(n("x"), n("y")).matrixTransform(ctmSvg)
+        const p1 = new DOMPoint(n("x") + n("width"), n("y") + n("height")).matrixTransform(ctmSvg)
+        return { l: p0.x, t: p0.y, r: p1.x, b: p1.y }
+      })() : null
+      const drawn = (x: number, y: number) => !frame || (x >= frame.l && x <= frame.r && y >= frame.t && y <= frame.b)
+      for (const t of svg.querySelectorAll("text")) {
+        const r = t.getBoundingClientRect()
+        if (!r.width || !t.textContent?.trim()) continue
+        const inR = (x: number, y: number) => x > r.left + 1 && x < r.right - 1 && y > r.top + 2 && y < r.bottom - 2
+        let on: string | null = null
+        for (const p of strokes) {
+          const len = p.getTotalLength()
+          const ctm = p.getScreenCTM()
+          if (!ctm) continue
+          for (let s = 0; s <= len && !on; s += 3) {
+            const pt = p.getPointAtLength(s).matrixTransform(ctm)
+            if (inR(pt.x, pt.y) && drawn(pt.x, pt.y)) on = "a line"
+          }
+          if (on) break
+        }
+        on ??= dots.some((d) => d.right > r.left + 1 && d.left < r.right - 1 && d.bottom > r.top + 2 && d.top < r.bottom - 2) ? "a dot" : null
+        if (on) issues.add(`[${title}] label on ${on}: "${t.textContent.trim().slice(0, 18)}"`)
+      }
+    }
     for (const el of lab.querySelectorAll("*")) {
       const r = el.getBoundingClientRect()
       // KaTeX draws a root's tail as a very long SVG path clipped by its own .hide-tail span: not a real overflow

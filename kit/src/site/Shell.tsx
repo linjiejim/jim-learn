@@ -8,6 +8,7 @@ import { Kbd } from "../ui/kbd.tsx"
 import { notify } from "../ui/toast.tsx"
 import { resolveAppearance, useAppearance } from "../lib/appearance.ts"
 import { cn } from "../lib/utils.ts"
+import { watchEdgeFades } from "../lib/edge-fade.ts"
 import { configureStrings, en as stringsEn, s as strings, zh as stringsZh } from "../lib/strings.ts"
 import { AccountDialog } from "../account/AccountDialog.tsx"
 import { LocaleContext, LocalePathContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
@@ -496,11 +497,15 @@ export function Shell(props: ShellProps) {
   useLanguageHint(locale, props.onSwitchLocale)
   const [open, setOpen] = useCommandPalette()
   const content = React.useRef<HTMLDivElement>(null)
-  // the main area scrolls on its own, so a new page has to be sent back to the top by hand; an address with
-  // #section is left to the page, which scrolls to it
+  // a new page starts at the top (the document, or the main area on a wide page); an address with #section is
+  // left to the page, which scrolls to it
   React.useEffect(() => {
-    if (!hash) content.current?.parentElement?.scrollTo(0, 0)
+    if (hash) return
+    window.scrollTo(0, 0)
+    content.current?.parentElement?.scrollTo(0, 0)
   }, [pathname, hash])
+  // tables, formulas and wide pictures scroll sideways on a phone: on every page, fade the edge that hides more
+  React.useEffect(() => (content.current ? watchEdgeFades(content.current) : undefined), [])
   // the tab, history and bookmarks name the page you are on (same titles the build writes into each page's HTML)
   const syncTitle = props.syncTitle ?? true
   React.useEffect(() => {
@@ -563,6 +568,9 @@ export function Shell(props: ShellProps) {
         sidebar={<SideNav props={props} onSearch={props.onSearch ?? (() => setOpen(true))} />}
         footer={<SidebarFooter account={props.account} />}
         hidden={wide && !sidebarOpen}
+        // pages scroll the document (the phone's address bar folds away, a tap on the iOS status bar goes to the
+        // top); a wide page is an app-like frame that fills the window and scrolls inside
+        scroll={wide ? "inside" : "document"}
         mobileBar={!wide || (typeof wideOpts === "object" && wideOpts.topBar !== undefined ? wideOpts.topBar : true)}
         mobileOpen={drawer}
         onMobileOpenChange={setDrawer}

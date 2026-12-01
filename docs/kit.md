@@ -119,7 +119,13 @@ function pages() {
 | `locale`、`onSwitchLocale` | 语言不在路径里、而在路由的 basename 里的课（Turnery）：链接原样不加 `/en`，切换语言走课程自己的方式（整页跳转） |
 | `syncTitle` | 默认每次导航按 seo 改标签页标题；自己管标题的课关掉 |
 
-侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。kit 的页面可以挂在数据路由里，也可以是懒加载路由（`lazy: async () => ({ Component: LessonPage })`）。
+侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。
+
+**谁在滚动。** 普通页面滚的是整个文档，侧栏和手机顶栏用 sticky 定住：手机浏览器的地址栏能收起，iOS 点状态栏能回到顶部，页内查找和锚点也和普通网页一样。`wide` 的页面是占满窗口的应用式框架，只有主区域在里面滚。被定住的高度（手机上 48px 的顶栏）是 CSS 变量 `--shell-top`：`Page fill` 和正文小标题的锚点都扣掉它。以前（Ohmwork 线上至今）是整页在内层 div 里滚。
+
+**图上的标签。** `Plot` 给标记点和参考线的标签挑位置时，按会压到什么打分：别的标签、画出来的线、点、参考线、出界，选最便宜的；只擦边的比真压上去便宜。`jim-learn-audit` 也会报「标签压在线上 / 点上」。实在挤的图（手机宽度上两条陡线夹着一个点）可能仍然压线，审计会列出来，改短标签或换个标记点。
+
+**横向滚动的提示。** 表格、公式、宽图在窄屏上横向滚动时，被挡住的那一边渐隐（`watchEdgeFades`），现在挂在外壳上，所有页面都有，不只是课程页。kit 的页面可以挂在数据路由里，也可以是懒加载路由（`lazy: async () => ({ Component: LessonPage })`）。
 
 **6. 工具包。** `src/lab/index.ts` 先 `export * from "jim-learn/kit/lab"`，再导出课程自己的零件（电路图、流量图、仿真）。组件照旧 `import … from "@/lab"`，不用改。
 
@@ -129,7 +135,7 @@ function pages() {
 
 **路由：react-router 是宽松的 peer 依赖（`>=7 <9`），只在 `kit/src/router.ts` 一处 import。** Ohmwork、Headroom 用 react-router-dom 7，它本身就是 react-router 7 的转出口，同一份路由上下文；Turnery 用 react-router 8 的数据路由，kit 用到的 `Link`、`Outlet`、`useLocation`、`useNavigate`、`useParams`、`useSearchParams` 两个版本都有、用法一样。另一种做法是把链接组件和当前路径由课程注入，但 kit 的页面还要 `useParams` 和 `Outlet`，全注入一遍很啰嗦，换来的只是不依赖一个各课都已经在用的包。以后哪个版本改了名字，改 `router.ts` 一个文件。CI 另有一个任务把 react-router 换成 8 再跑 kit 的类型检查和测试，其中一条用 `createMemoryRouter` + 懒加载路由挂外壳和课程页。
 
-**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 比 jim-uiux 多了几处向后兼容的改动（`hidden` 整栏收起、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar`），应该回馈给 jim-uiux，下次从 jim-uiux 更新组件时别覆盖掉。
+**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 比 jim-uiux 多了几处向后兼容的改动（`scroll="document"` 让文档滚动、`hidden` 整栏收起、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar` 和 `--shell-top`），`Page fill` 的高度改成扣掉 `--shell-top`，应该回馈给 jim-uiux，下次从 jim-uiux 更新组件时别覆盖掉。
 
 **颜色含义归课程，形状归 kit。** `Plot` 默认依次发的颜色、`Timing` 默认的信号色由课程在 `defineCourse({ colors })` 里给，kit 只认「一组系列色 + 一个信号色」这个形状，值都是主题的分类色。
 

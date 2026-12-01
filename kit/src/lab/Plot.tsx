@@ -101,6 +101,21 @@ function valueAt(s: Series, x: number): number {
   return p[lo][1] + (p[hi][1] - p[lo][1]) * t
 }
 
+let measureCtx: CanvasRenderingContext2D | null | undefined
+/** How wide a caption-size label renders: measured with the page's font when a canvas is there, estimated otherwise. */
+function labelWidth(text: string): number {
+  if (measureCtx === undefined) {
+    try {
+      measureCtx = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")
+      if (measureCtx) measureCtx.font = `12px ${getComputedStyle(document.body).fontFamily || "sans-serif"}`
+    } catch {
+      measureCtx = null
+    }
+  }
+  if (measureCtx) return measureCtx.measureText(text).width
+  return [...text].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? 12.5 : ch === " " ? 3.5 : ch === "%" ? 10.5 : 7.4), 0)
+}
+
 /**
  * A line chart for curves and waveforms: fills its container's width, draws
  * hairline axes, and shows every series' value under the pointer.
@@ -158,7 +173,8 @@ export function Plot({
       : ((s.points as [number, number][] | undefined) ?? [])
     let d = ""
     let pen = false
-    let prevY = 0
+    // the same line in pixels, piece by piece (NaN breaks it): what labels steer clear of
+    const pix: [number, number][][] = []
     for (const [xv, yv] of pts) {
       if (!Number.isFinite(yv) || !Number.isFinite(xv) || (x.log && xv <= 0)) {
         pen = false
@@ -167,19 +183,25 @@ export function Plot({
       const px = sx(xv)
       // keep wild values near the frame so the path stays numerically sane; the clip hides them
       const py = m.t + (1 - Math.min(1.5, Math.max(-0.5, y.log && yv <= 0 ? -0.5 : norm(y, yv)))) * ph
-      if (!pen) d += `M${px.toFixed(1)} ${py.toFixed(1)}`
-      else if (s.step) d += `H${px.toFixed(1)}V${py.toFixed(1)}`
-      else d += `L${px.toFixed(1)} ${py.toFixed(1)}`
+      if (!pen) {
+        d += `M${px.toFixed(1)} ${py.toFixed(1)}`
+        pix.push([[px, py]])
+      } else {
+        const piece = pix[pix.length - 1]
+        if (s.step) {
+          d += `H${px.toFixed(1)}V${py.toFixed(1)}`
+          piece.push([px, piece[piece.length - 1][1]])
+        } else d += `L${px.toFixed(1)} ${py.toFixed(1)}`
+        piece.push([px, py])
+      }
       pen = true
-      prevY = py
     }
-    void prevY
     let area = ""
     if (s.area && pts.length > 1 && d) {
       const base = sy(Math.min(y.max, Math.max(y.min, 0)))
       area = `${d}L${sx(pts[pts.length - 1][0]).toFixed(1)} ${base.toFixed(1)}L${sx(pts[0][0]).toFixed(1)} ${base.toFixed(1)}Z`
     }
-    return { d, area, color, s }
+    return { d, area, color, s, pix }
   })
 
   const hx = hoverN == null ? null : denorm(x, hoverN)
@@ -192,41 +214,112 @@ export function Plot({
 
   const named = paths.filter((p) => p.s.label)
 
-  // Place labels so they never sit on each other: markers first (they matter most), then each
-  // reference-line label takes the first candidate spot that is free and inside the plot.
+  // Labels go where they cover the least. Each candidate spot is scored by what it would sit on: another label,
+  // a plotted line, a dot, a reference line, or the frame's edge; the cheapest wins, ties go to the earlier
+  // (usual) spot. Markers first (they matter most), then reference-line labels.
   type Box = { l: number; r: number; t: number; b: number }
-  const textW = (t: string) => [...t].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? 12 : 6.8), 0)
-  const boxOf = (x: number, y: number, anchor: "start" | "end", text: string): Box => {
-    const w = textW(text)
-    return { l: anchor === "start" ? x : x - w, r: anchor === "start" ? x + w : x, t: y - 11, b: y + 3 }
+  type Spot = { x: number; y: number; anchor: "start" | "middle" | "end" }
+  const boxOf = (sp: Spot, text: string): Box => {
+    const w = labelWidth(text)
+    const l = sp.anchor === "start" ? sp.x : sp.anchor === "end" ? sp.x - w : sp.x - w / 2
+    return { l: l - 2, r: l + w + 2, t: sp.y - 11, b: sp.y + 3 }
   }
   const hits = (a: Box, b: Box) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b
   const inside = (a: Box) => a.l >= m.l - 1 && a.r <= m.l + pw + 1 && a.t >= m.t - 1 && a.b <= m.t + ph + 1
+  /** Whether the segment (x1, y1)–(x2, y2) passes through the box (Liang–Barsky). */
+  const crosses = (x1: number, y1: number, x2: number, y2: number, b: Box) => {
+    let t0 = 0
+    let t1 = 1
+    const dx = x2 - x1
+    const dy = y2 - y1
+    for (const [pp, q] of [
+      [-dx, x1 - b.l],
+      [dx, b.r - x1],
+      [-dy, y1 - b.t],
+      [dy, b.b - y1],
+    ]) {
+      if (pp === 0) {
+        if (q < 0) return false
+        continue
+      }
+      const r = q / pp
+      if (pp < 0) {
+        if (r > t1) return false
+        t0 = Math.max(t0, r)
+      } else {
+        if (r < t0) return false
+        t1 = Math.min(t1, r)
+      }
+    }
+    return true
+  }
+  /** A few pixels of air around a label: a line or dot that only grazes it still reads as touching. */
+  const grow = (b: Box, by = 3): Box => ({ l: b.l - by, r: b.r + by, t: b.t - by, b: b.b + by })
+  const onLine = (b: Box) => paths.filter((p) => p.pix.some((piece) => piece.some((pt, k) => k > 0 && crosses(piece[k - 1][0], piece[k - 1][1], pt[0], pt[1], b)))).length
+  const shown = (px: number, py: number) => px >= m.l - 1 && px <= m.l + pw + 1 && py >= m.t - 1 && py <= m.t + ph + 1
+  const dots: Box[] = markers.map((mk) => ({ l: sx(mk.x) - 6, r: sx(mk.x) + 6, t: sy(mk.y) - 6, b: sy(mk.y) + 6 }))
+  const refs = lines.map((l): [number, number, number, number] | null =>
+    l.x != null ? [sx(l.x), m.t, sx(l.x), m.t + ph] : l.y != null ? [m.l, sy(l.y), m.l + pw, sy(l.y)] : null,
+  )
   const taken: Box[] = []
-  const markerLabels = markers.map((mk) => {
+  const place = (cands: Spot[], text: string, own: { dot?: number; ref?: number }): Spot => {
+    let best = cands[0]
+    let bestCost = Infinity
+    for (const c of cands) {
+      const b = boxOf(c, text)
+      const cost =
+        (inside(b) ? 0 : 1000) +
+        taken.filter((t) => hits(t, b)).length * 100 +
+        // on a line or dot costs most; only grazing one (within the air around the label) costs a little
+        onLine(b) * 20 +
+        (onLine(grow(b)) - onLine(b)) * 2 +
+        dots.filter((d, i) => i !== own.dot && shown(sx(markers[i].x), sy(markers[i].y)) && hits(d, b)).length * 20 +
+        dots.filter((d, i) => i !== own.dot && shown(sx(markers[i].x), sy(markers[i].y)) && !hits(d, b) && hits(d, grow(b))).length * 2 +
+        refs.filter((r, i) => r && i !== own.ref && crosses(r[0], r[1], r[2], r[3], b)).length * 4
+      if (cost < bestCost) {
+        best = c
+        bestCost = cost
+      }
+    }
+    taken.push(boxOf(best, text))
+    return best
+  }
+  const markerLabels = markers.map((mk, i): Spot | null => {
     const px = sx(mk.x)
     const py = sy(mk.y)
-    const left = px > m.l + pw - 100
-    const pos = { x: px + (left ? -9 : 9), y: py + (py < m.t + 22 ? 16 : -8), anchor: (left ? "end" : "start") as "start" | "end" }
-    if (mk.label) taken.push(boxOf(pos.x, pos.y, pos.anchor, mk.label))
-    return pos
+    if (!mk.label || !shown(px, py)) return null
+    return place(
+      [
+        { x: px + 9, y: py - 8, anchor: "start" },
+        { x: px - 9, y: py - 8, anchor: "end" },
+        { x: px + 9, y: py + 16, anchor: "start" },
+        { x: px - 9, y: py + 16, anchor: "end" },
+        { x: px + 10, y: py + 4, anchor: "start" },
+        { x: px - 10, y: py + 4, anchor: "end" },
+        { x: px, y: py - 11, anchor: "middle" },
+        { x: px, y: py + 20, anchor: "middle" },
+        // further out, for a dot crowded by lines
+        { x: px + 9, y: py - 24, anchor: "start" },
+        { x: px - 9, y: py - 24, anchor: "end" },
+        { x: px + 9, y: py + 32, anchor: "start" },
+        { x: px - 9, y: py + 32, anchor: "end" },
+      ],
+      mk.label,
+      { dot: i },
+    )
   })
-  const lineLabels = lines.map((l) => {
+  const lineLabels = lines.map((l, i): Spot | null => {
     if (!l.label) return null
-    const cands: { x: number; y: number; anchor: "start" | "end" }[] = []
+    const cands: Spot[] = []
     if (l.x != null) {
       const px = sx(l.x)
-      for (const y of [m.t + 14, m.t + ph - 6, m.t + ph / 2]) cands.push({ x: px + 6, y, anchor: "start" }, { x: px - 6, y, anchor: "end" })
+      for (const y of [m.t + 14, m.t + ph - 6, m.t + ph / 2, m.t + ph / 4 + 6, m.t + (ph * 3) / 4]) cands.push({ x: px + 6, y, anchor: "start" }, { x: px - 6, y, anchor: "end" })
     } else if (l.y != null) {
       const py = sy(l.y)
-      for (const y of [py - 5, py + 14]) cands.push({ x: m.l + pw - 6, y, anchor: "end" }, { x: m.l + 6, y, anchor: "start" })
+      // below the line far enough to clear dots sitting on it
+      for (const y of [py - 5, py + 17]) cands.push({ x: m.l + pw - 6, y, anchor: "end" }, { x: m.l + 6, y, anchor: "start" }, { x: m.l + pw / 2, y, anchor: "middle" })
     }
-    const ok = cands.find((c) => {
-      const b = boxOf(c.x, c.y, c.anchor, l.label!)
-      return inside(b) && !taken.some((t) => hits(t, b))
-    }) ?? cands.find((c) => inside(boxOf(c.x, c.y, c.anchor, l.label!))) ?? cands[0]
-    if (ok) taken.push(boxOf(ok.x, ok.y, ok.anchor, l.label))
-    return ok ?? null
+    return cands.length ? place(cands, l.label, { ref: i }) : null
   })
 
   return (
@@ -256,6 +349,7 @@ export function Plot({
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={ariaLabel ?? [y.label, x.label].filter(Boolean).join(" / ")}
+        data-plot
         className="block max-w-full touch-pan-y select-none"
         onPointerMove={onMove}
         onPointerLeave={() => setHoverN(null)}
@@ -354,7 +448,7 @@ export function Plot({
           return (
             <g key={`m${i}`}>
               <circle cx={px} cy={py} r="4.5" fill={color} stroke="var(--background)" strokeWidth="2" />
-              {mk.label && (
+              {mk.label && pos && (
                 <text x={pos.x} y={pos.y} textAnchor={pos.anchor} className="tabular fill-foreground text-caption font-medium">
                   {mk.label}
                 </text>

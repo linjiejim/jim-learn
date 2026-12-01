@@ -8,7 +8,6 @@ import { Page } from "../ui/page.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { StateView } from "../ui/state.tsx"
 import { useDelayedFlag } from "../lib/use-delayed-flag.ts"
-import { watchEdgeFades } from "../lib/edge-fade.ts"
 import { useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { LEVEL_TONE } from "../curriculum.ts"
 import { TocContext, mdxComponents } from "../mdx.tsx"
@@ -74,11 +73,6 @@ export function LessonPage() {
   const ref = findLesson(chapterId, lessonSlug)
   const { toc, api: tocApi } = useToc()
 
-  // tables, formulas and wide pictures scroll sideways on a phone: fade the edge that hides more
-  const body = React.useRef<HTMLDivElement>(null)
-  const found = ref != null
-  React.useEffect(() => (found && body.current ? watchEdgeFades(body.current) : undefined), [found])
-
   // the lessons either side are the likely next clicks: fetch them while the reader reads
   const at = ref?.index
   React.useEffect(() => {
@@ -131,7 +125,7 @@ export function LessonPage() {
           <TocButton toc={toc} />
         </div>
 
-        <div ref={body}>
+        <div>
           {Film && (
             <div className="mb-10">
               <LessonBoundary resetKey={key} title={t.lesson.filmLoadFailed} description={t.lesson.checkNetwork}>
