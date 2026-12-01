@@ -2,7 +2,7 @@ import * as React from "react"
 import type { LucideIcon } from "lucide-react"
 import { BookA, Circle, CircleCheck, CircleDashed, CloudOff, ExternalLink, Home, Moon, PanelLeft, Search, Sun, User } from "lucide-react"
 import { AppShell, NavGroup, NavItem } from "../ui/app-shell.tsx"
-import { CommandGroup, CommandItem, CommandPalette, useCommandPalette } from "../ui/command-palette.tsx"
+import { useCommandPalette } from "../ui/use-command-palette.ts"
 import { IconButton } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
 import { notify } from "../ui/toast.tsx"
@@ -12,7 +12,6 @@ import { watchEdgeFades } from "../lib/edge-fade.ts"
 import { configureStrings, en as stringsEn, s as strings, zh as stringsZh } from "../lib/strings.ts"
 import { AccountDialog } from "../account/AccountDialog.tsx"
 import { LocaleContext, LocalePathContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
-import { glossaryText } from "../glossary.ts"
 import { DEFAULT_LOCALE, LANG_TAG, LOCALE_NAME, localeOf, stripLocale, withLocale, type Locale } from "../locale.ts"
 import { Outlet, useHref, useLocation, useNavigate, useNavigationType } from "../router.ts"
 
@@ -174,6 +173,9 @@ function Brand({ home, children }: { home: string; children?: React.ReactNode })
     </button>
   )
 }
+
+const loadSearchPalette = () => import("./SearchPalette.tsx")
+const SearchPalette = React.lazy(loadSearchPalette)
 
 /** 首页, the course's pages, 术语表: the top of the sidebar and ⌘K's 页面. */
 function usePages(props: ShellProps): NavPage[] {
@@ -376,74 +378,6 @@ function SidebarFooter({ account }: { account: React.ReactNode | undefined }) {
   )
 }
 
-function SearchPalette({ props, open, onOpenChange }: { props: ShellProps; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const navigate = useNavigate()
-  const locale = useLocale()
-  const to = useLocalePath()
-  const t = useKitText()
-  const course = useCourse()
-  const { LESSONS, chapterText, lessonText, lessonPath } = course.curriculum
-  const pages = usePages(props)
-  return (
-    <CommandPalette open={open} onOpenChange={onOpenChange} placeholder={t.search.placeholder} label={t.search.label}>
-      <CommandGroup heading={t.search.lessons}>
-        {LESSONS.map(({ key, lesson, chapter }) => {
-          const words = lessonText(key, lesson, locale)
-          const chapterTitle = chapterText(chapter, locale).title
-          // both languages' words match, so a Chinese reader typing "ohm" or an English one typing 欧姆 still lands
-          const keywords = [...new Set([...(lesson.keywords ?? []), ...(words.keywords ?? []), lesson.title, chapterTitle, words.summary])]
-          return (
-            <CommandItem
-              key={key}
-              value={`${words.title} ${key}`}
-              icon={<chapter.icon />}
-              hint={course.isWritten(key) ? chapterTitle : `${chapterTitle} · ${t.lesson.draft}`}
-              keywords={keywords}
-              onSelect={() => navigate(to(lessonPath(key)))}
-            >
-              {words.title}
-            </CommandItem>
-          )
-        })}
-      </CommandGroup>
-      <CommandGroup heading={t.search.pages}>
-        {pages.map((p) => (
-          <CommandItem
-            key={p.path ?? p.href}
-            value={`page ${p.label}`}
-            icon={<p.icon />}
-            keywords={p.keywords}
-            onSelect={() => (p.href !== undefined ? window.open(p.href, "_blank", "noreferrer") : navigate(to(p.path)))}
-          >
-            {p.label}
-          </CommandItem>
-        ))}
-      </CommandGroup>
-      {(props.search?.(locale) ?? []).map((group) => (
-        <CommandGroup key={group.heading} heading={group.heading}>
-          {group.items.map((item) => (
-            <CommandItem key={item.value} value={item.value} icon={item.icon} hint={item.hint} keywords={item.keywords} onSelect={() => navigate(to(item.to))}>
-              {item.label}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      ))}
-      {course.glossary.length > 0 && (
-        <CommandGroup heading={t.search.terms}>
-          {course.glossary.map((g) => {
-            const words = glossaryText(g, locale)
-            return (
-              <CommandItem key={g.term} value={`term ${g.term} ${g.en ?? ""}`} icon={<BookA />} hint={words.alt} keywords={[g.term, ...(g.en ? [g.en] : [])]} onSelect={() => navigate(to(`${props.glossaryPath ?? "/glossary"}?q=${encodeURIComponent(words.term)}`))}>
-                {words.term}
-              </CommandItem>
-            )
-          })}
-        </CommandGroup>
-      )}
-    </CommandPalette>
-  )
-}
-
 /**
  * The other language, as one quiet text button beside the appearance icon: the same page in English or Chinese.
  * Only once a second language is published (site.published).
@@ -517,6 +451,24 @@ export function Shell(props: ShellProps) {
   }, [locale])
   useLanguageHint(locale, props.onSwitchLocale)
   const [open, setOpen] = useCommandPalette()
+  const pages = usePages(props)
+  // ⌘K's palette, and cmdk with it, is a chunk of its own: shown from the first open on, fetched while idle before
+  // that so the first ⌘K is instant; a course with its own search (Turnery) never loads it
+  const ownSearch = !props.onSearch
+  const [paletteMounted, setPaletteMounted] = React.useState(false)
+  React.useEffect(() => {
+    if (open) setPaletteMounted(true)
+  }, [open])
+  React.useEffect(() => {
+    if (!ownSearch) return
+    const load = () => void loadSearchPalette()
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(load, { timeout: 4000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const t = setTimeout(load, 2000)
+    return () => clearTimeout(t)
+  }, [ownSearch])
   const content = React.useRef<HTMLDivElement>(null)
   const navigation = useNavigationType()
   const routerScroll = props.scrollOnBack === "router" && navigation === "POP"
@@ -610,7 +562,11 @@ export function Shell(props: ShellProps) {
           <Outlet />
         </div>
       </AppShell>
-      {!props.onSearch && <SearchPalette props={props} open={open} onOpenChange={setOpen} />}
+      {ownSearch && (open || paletteMounted) && (
+        <React.Suspense fallback={null}>
+          <SearchPalette pages={pages} search={props.search} glossaryPath={props.glossaryPath} open={open} onOpenChange={setOpen} />
+        </React.Suspense>
+      )}
       <AccountDialog />
     </ShellLayoutContext.Provider>
   )

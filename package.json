@@ -1,6 +1,6 @@
 {
   "name": "jim-learn",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Jim 的课程系列共用的部分：账号中心（account.jimlin.me）、站点用的客户端核心、课程登记表、课程总入口，以及各门课共用的底座 kit",
   "license": "MIT",
   "author": "Lin Jie (linjiejim)",
