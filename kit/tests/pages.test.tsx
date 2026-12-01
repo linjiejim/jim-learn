@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+/**
+ * The kit's shell and pages inside a small course: the brand and links come from the course's config, the
+ * sidebar and ⌘K from its curriculum, a lesson not written yet says so everywhere, the lesson ends with the
+ * two-row footer, English works under /en with Chinese standing in for missing words.
+ */
+import "../src/testing/setup.ts"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router"
+import { ChapterPage, CourseProvider, GlossaryPage, HomePage, LessonPage, NotFoundPage, Shell, type Course } from "../src/index.ts"
+import { TooltipProvider } from "../src/ui/index.ts"
+import { checkLesson, renderLesson } from "../src/testing/index.tsx"
+import { SITE, makeCourse } from "./fixture.tsx"
+
+let course: Course
+
+function pages() {
+  return [
+    <Route key="home" index element={<HomePage title="标题" lead="一段话。" />} />,
+    <Route key="chapter" path="learn/:chapterId" element={<ChapterPage />} />,
+    <Route key="lesson" path="learn/:chapterId/:lessonSlug" element={<LessonPage />} />,
+    <Route key="glossary" path="glossary" element={<GlossaryPage />} />,
+    <Route key="missing" path="*" element={<NotFoundPage />} />,
+  ]
+}
+
+function renderAt(url: string) {
+  return render(
+    <TooltipProvider>
+      <CourseProvider course={course}>
+        <MemoryRouter initialEntries={[url]}>
+          <Routes>
+            <Route element={<Shell />}>
+              <Route path="en">{pages()}</Route>
+              {pages()}
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </CourseProvider>
+    </TooltipProvider>,
+  )
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  course = makeCourse()
+})
+afterEach(() => cleanup())
+
+describe("shell", () => {
+  it("names the course, links its repo and author, and lists 首页, its glossary and its curriculum", () => {
+    renderAt("/")
+    expect(screen.getAllByRole("button", { name: SITE.name }).length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: "GitHub" }).getAttribute("href")).toBe(SITE.repo)
+    expect(screen.getByRole("link", { name: SITE.author.name }).getAttribute("href")).toBe(SITE.author.url)
+    for (const name of ["首页", "术语表", "基础", "波", "芯片"]) expect(screen.getAllByRole("button", { name: new RegExp(name) }).length).toBeGreaterThan(0)
+    expect(document.title).toBe("Testwork · 测试课")
+    // no account center configured: no sign-in anywhere
+    expect(screen.queryByRole("button", { name: "登录同步进度" })).toBeNull()
+  })
+
+  it("opens the current chapter and marks a lesson not written yet", () => {
+    renderAt("/learn/basics/first")
+    const second = screen.getByRole("button", { name: /第二课/ })
+    expect(second.textContent).toContain("编写中")
+    expect(screen.getByRole("button", { name: /第一课/ }).getAttribute("aria-current")).toBe("page")
+  })
+
+  it("shows the sign-in entry once an account center is configured", () => {
+    course = makeCourse({ accountBase: "https://account.test" })
+    renderAt("/")
+    expect(screen.getByRole("button", { name: "登录同步进度" })).toBeTruthy()
+  })
+})
+
+describe("lesson page", () => {
+  it("ends with two rows: share and 完成本课, then previous and next; the toggle marks it done and back", async () => {
+    renderAt("/learn/basics/first")
+    await screen.findByText("第一课的正文。")
+    const footer = screen.getByRole("button", { name: "完成本课" }).closest("footer")!
+    const [top, bottom] = [...footer.children] as HTMLElement[]
+    expect(within(top).getByRole("button", { name: "分享" })).toBeTruthy()
+    expect(within(bottom).getByRole("link", { name: /下一课/ }).getAttribute("href")).toBe("/learn/basics/second")
+    expect(within(bottom).queryByRole("link", { name: /上一课/ })).toBeNull()
+    act(() => fireEvent.click(within(top).getByRole("button", { name: "完成本课" })))
+    expect(JSON.parse(localStorage.getItem("testwork:done")!)).toHaveProperty(["basics/first"])
+    act(() => fireEvent.click(within(top).getByRole("button", { name: "已学完" })))
+    expect(JSON.parse(localStorage.getItem("testwork:done")!)).toEqual({})
+  })
+
+  it("lists the sections, and says a lesson isn't written yet without offering to finish it", async () => {
+    const { unmount } = renderAt("/learn/basics/first")
+    await screen.findByText("第一课的正文。")
+    expect(screen.getAllByText("本页内容").length).toBeGreaterThan(0)
+    unmount()
+    renderAt("/learn/basics/second")
+    expect(screen.getByText("这节课还在编写中")).toBeTruthy()
+    expect(document.querySelector("[data-draft]")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "完成本课" })).toBeNull()
+  })
+
+  it("names the tab after the lesson, and a missing lesson after nothing", () => {
+    renderAt("/learn/waves/sine")
+    expect(document.title).toBe("正弦 · Testwork")
+    cleanup()
+    renderAt("/learn/waves/nope")
+    expect(document.title).toBe("没有这个页面 · Testwork")
+    expect(screen.getByText("没有这节课")).toBeTruthy()
+  })
+})
+
+describe("English under /en", () => {
+  it("speaks the kit's English and the course's where it has it, Chinese where it doesn't yet", async () => {
+    renderAt("/en/learn/basics/first")
+    expect(await screen.findByText("Lesson one的正文。")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Mark as done" })).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: /Basics/ }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("button", { name: /波/ }).length).toBeGreaterThan(0)
+    expect(document.documentElement.lang).toBe("en")
+    // links stay in English
+    expect(screen.getByRole("link", { name: /Next/ }).getAttribute("href")).toBe("/en/learn/basics/second")
+  })
+
+  it("offers no switch to English while it isn't published", () => {
+    renderAt("/")
+    expect(screen.queryByRole("button", { name: /EN/ })).toBeNull()
+  })
+})
+
+describe("chapter, home and glossary", () => {
+  it("lists a chapter's lessons with 编写中 on the unwritten one", () => {
+    renderAt("/learn/basics")
+    const second = screen.getByRole("link", { name: /第二课/ })
+    expect(second.textContent).toContain("编写中")
+  })
+
+  it("counts what is out on the home page, and starts at the first lesson", () => {
+    renderAt("/")
+    expect(screen.getByText("节课已上线，共 4 节")).toBeTruthy()
+    expect(screen.getByRole("link", { name: /开始第一课/ }).getAttribute("href")).toBe("/learn/basics/first")
+  })
+
+  it("finds a term by its Chinese or English name and links the lesson", () => {
+    renderAt("/glossary?q=voltage")
+    expect(screen.getByText("推动电荷的压力。")).toBeTruthy()
+    expect(screen.queryByText("最平滑的周期波形。")).toBeNull()
+    expect(screen.getByRole("link", { name: "第一课" }).getAttribute("href")).toBe("/learn/basics/first")
+  })
+})
+
+describe("testing helpers", () => {
+  it("renders a lesson with the course's MDX components and finds what is missing", async () => {
+    const load = course.lessonComponent("waves/sine")!
+    expect(load.translated).toBe(true)
+    const mod = await import("./fixture.tsx")
+    const Plain = () => (
+      <>
+        <h2>一</h2>
+        <h2>小结</h2>
+      </>
+    )
+    const { container } = renderLesson(Plain, { course: mod.makeCourse() })
+    expect(checkLesson(container, { lastHeading: "小结" })).toEqual(["a lesson has at least 1 <Lab> widget", "a lesson has at least 1 <Quiz>"])
+  })
+})

@@ -25,9 +25,11 @@ jobs:
       - run: npm ci
       # type check (client and Worker), tests, and account/wrangler.toml in step with courses.ts
       - run: npm run check
-      # what a Release tarball would hold: the package must import and its bin must start
+      # what a Release tarball would hold: the package must import and its bin must start.
+      # The framework-free entries and the kit's Node entries load without React (docs/kit.md)
       - run: npm run build
-      - run: node --input-type=module -e "await import('./dist/client/src/index.js'); await import('./dist/testing/index.js'); await import('./dist/courses.js')"
+      - run: node --input-type=module -e "await import('./dist/client/src/index.js'); await import('./dist/testing/index.js'); await import('./dist/courses.js'); await import('./dist/kit/src/config.js'); await import('./dist/kit/src/vite.js')"
+      - run: node dist/kit/bin/films.js path
       - run: npm pack --dry-run
       - run: npm run build:hub
       # the Worker itself still bundles (no Cloudflare login needed for a dry run)

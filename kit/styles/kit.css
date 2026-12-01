@@ -1,0 +1,12 @@
+/*
+ * jim-learn/kit/styles.css: the jim-uiux theme and the course styles every course shares. A course's index.css:
+ *
+ *   @import "tailwindcss";
+ *   @import "jim-learn/kit/styles.css";
+ *
+ * The @source below makes Tailwind scan the kit's compiled components for their classes (it skips node_modules
+ * on its own). Paths in @source are relative to this file: dist/kit/styles → dist/kit/src.
+ */
+@import "./theme.css";
+@import "./course.css";
+@source "../src";

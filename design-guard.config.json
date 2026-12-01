@@ -1,0 +1,7 @@
+{
+  "sourceDirs": ["kit/src", "kit/styles"],
+  "themeFiles": ["kit/styles/theme.css"],
+  "presetFiles": [],
+  "uiDirs": ["kit/src/ui"],
+  "ignore": ["kit/src/og.ts"]
+}
