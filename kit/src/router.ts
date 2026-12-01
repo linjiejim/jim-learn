@@ -1,7 +1,7 @@
 /*
  * The only file in the kit that imports the router. react-router is a loose peer dependency (>=7 <9): Ohmwork
- * and Headroom run react-router-dom 7, which re-exports react-router 7, so these hooks read the same router the
- * course mounted; Turnery runs react-router 8 with a data router, where the same hooks work unchanged. The kit
+ * and Headroom run react-router 7 (react-router-dom 7 would re-export the same package), so these hooks read the
+ * same router the course mounted; Turnery runs react-router 8 with a data router, where the same hooks work unchanged. The kit
  * only uses what both versions share: Link, Outlet and four hooks. If a later version renames one, this file is
  * the one place to adapt.
  */

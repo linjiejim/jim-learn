@@ -7,7 +7,7 @@
 import "../src/testing/setup.ts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter } from "react-router"
+import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation } from "react-router"
 import { Hammer, Layers, Monitor } from "lucide-react"
 import { ChapterPage, CourseProvider, LessonPage, Shell, SidebarToggle, defineCourse, type Course, type ShellProps } from "../src/index.ts"
 import { TooltipProvider } from "../src/ui/index.ts"
@@ -185,5 +185,32 @@ describe("data router", () => {
     await act(() => router.navigate("/learn/basics/first"))
     expect(await screen.findByText("第一课的正文。")).toBeTruthy()
     expect(document.title).toBe("第一课 · Testwork")
+  })
+})
+
+describe("switching language", () => {
+  it("goes to the same page in the other language, without the old #hash (a section id, or a used sign-in code)", () => {
+    const seen: string[] = []
+    function Where() {
+      const loc = useLocation()
+      seen.push(loc.pathname + loc.search + loc.hash)
+      return null
+    }
+    render(
+      <TooltipProvider>
+        <CourseProvider course={makeCourse({ published: { en: true } })}>
+          <MemoryRouter initialEntries={["/learn?x=1#acct_code=abc&acct_state=xyz"]}>
+            <Routes>
+              <Route element={<Shell pages={pages} />}>
+                <Route path="learn" element={<Where />} />
+                <Route path="en/learn" element={<Where />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </CourseProvider>
+      </TooltipProvider>,
+    )
+    act(() => fireEvent.click(screen.getAllByRole("button", { name: /EN/ })[0]))
+    expect(seen.at(-1)).toBe("/en/learn?x=1")
   })
 })

@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router"
 import { ChapterPage, CourseProvider, GlossaryPage, HomePage, LessonPage, NotFoundPage, Shell, type Course } from "../src/index.ts"
 import { TooltipProvider } from "../src/ui/index.ts"
 import { checkLesson, renderLesson } from "../src/testing/index.tsx"
+import { BookOpen } from "lucide-react"
 import { SITE, makeCourse } from "./fixture.tsx"
 
 let course: Course
@@ -118,7 +119,8 @@ describe("lesson page", () => {
 })
 
 describe("English under /en", () => {
-  it("speaks the kit's English and the course's where it has it, Chinese where it doesn't yet", async () => {
+  it("speaks the kit's English and the course's where it has it, Chinese where it doesn't yet (previewed)", async () => {
+    course = makeCourse({ preview: true })
     renderAt("/en/learn/basics/first")
     expect(await screen.findByText("Lesson one的正文。")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Mark as done" })).toBeTruthy()
@@ -128,6 +130,13 @@ describe("English under /en", () => {
     expect(document.documentElement.lang).toBe("en")
     // links stay in English
     expect(screen.getByRole("link", { name: /Next/ }).getAttribute("href")).toBe("/en/learn/basics/second")
+  })
+
+  it("doesn't exist while unpublished and not previewed: Chinese words, named no such page", async () => {
+    renderAt("/en/learn/basics/first")
+    expect(await screen.findByRole("button", { name: "完成本课" })).toBeTruthy()
+    expect(document.documentElement.lang).toBe("zh-CN")
+    expect(document.title).toBe("没有这个页面 · Testwork")
   })
 
   it("offers no switch to English while it isn't published", () => {
@@ -141,6 +150,22 @@ describe("chapter, home and glossary", () => {
     renderAt("/learn/basics")
     const second = within(screen.getByRole("main")).getByRole("link", { name: /第二课/ })
     expect(second.textContent).toContain("编写中")
+  })
+
+  it("lays three reference pages out in one row, two in two", () => {
+    const shortcut = (to: string) => ({ to, icon: BookOpen, title: to, text: to })
+    const { unmount } = render(
+      <TooltipProvider>
+        <CourseProvider course={course}>
+          <MemoryRouter>
+            <HomePage title="t" lead="l" shortcuts={[shortcut("/a"), shortcut("/b"), shortcut("/c")]} />
+          </MemoryRouter>
+        </CourseProvider>
+      </TooltipProvider>,
+    )
+    expect(screen.getByRole("link", { name: /\/c/ }).parentElement?.className).toContain("sm:grid-cols-3")
+    unmount()
+    renderAt("/")
   })
 
   it("counts what is out on the home page, and starts at the first lesson", () => {

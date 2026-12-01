@@ -45,6 +45,12 @@ export interface CourseOptions {
   mdx?: MDXComponents
   /** The course's glossary (src/site/glossary-data.ts): <GlossaryPage>, ⌘K terms, the sidebar entry. */
   glossary?: GlossaryEntry[]
+  /**
+   * Show languages that aren't published yet, at their own addresses: import.meta.env.DEV, so English can be
+   * written and checked before anyone else sees it. Off (the default), a page under an unpublished language's
+   * prefix speaks the default language and is named "no such page", whatever the course's routes do.
+   */
+  preview?: boolean
 }
 
 export interface LessonText {
@@ -58,6 +64,8 @@ export interface Course {
   curriculum: Curriculum
   seo?: CourseOptions["seo"]
   published: Published
+  /** Whether unpublished languages show (defineCourse `preview`). */
+  preview: boolean
   progress: ProgressStore
   account: AccountStore
   /** Lessons whose Chinese text exists. A lesson without it is listed as「编写中」. */
@@ -119,6 +127,7 @@ export function defineCourse(opts: CourseOptions): Course {
     curriculum,
     seo: opts.seo,
     published: publishedOf(site),
+    preview: opts.preview ?? false,
     progress,
     account,
     written,

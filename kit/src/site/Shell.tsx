@@ -13,7 +13,7 @@ import { configureStrings, en as stringsEn, s as strings, zh as stringsZh } from
 import { AccountDialog } from "../account/AccountDialog.tsx"
 import { LocaleContext, LocalePathContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { glossaryText } from "../glossary.ts"
-import { LANG_TAG, LOCALE_NAME, localeOf, stripLocale, withLocale, type Locale } from "../locale.ts"
+import { DEFAULT_LOCALE, LANG_TAG, LOCALE_NAME, localeOf, stripLocale, withLocale, type Locale } from "../locale.ts"
 import { Outlet, useLocation, useNavigate } from "../router.ts"
 
 /**
@@ -433,7 +433,7 @@ function SearchPalette({ props, open, onOpenChange }: { props: ShellProps; open:
  * Only once a second language is published (site.published).
  */
 function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
-  const { pathname, search, hash } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const locale = useLocale()
   const { published } = useCourse()
@@ -443,7 +443,9 @@ function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
     <button
       type="button"
       lang={LANG_TAG[other]}
-      onClick={() => (onSwitch ? onSwitch(other) : navigate(withLocale(stripLocale(pathname), other) + search + hash))}
+      // no #section: the two languages' sections have different ids, and right after a sign-in the router may still
+      // hold the #acct_code the account client already took out of the address bar
+      onClick={() => (onSwitch ? onSwitch(other) : navigate(withLocale(stripLocale(pathname), other) + search))}
       className="h-(--control-sm) shrink-0 rounded-md px-1.5 text-small text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
     >
       {other === "en" ? "EN" : "中文"}
@@ -486,9 +488,12 @@ function useLanguageHint(locale: Locale, onSwitch?: (locale: Locale) => void) {
  */
 export function Shell(props: ShellProps) {
   const { pathname, hash } = useLocation()
-  const locale = props.locale ?? localeOf(pathname)
-  const path = props.locale ? pathname : stripLocale(pathname)
   const course = useCourse()
+  // a language that isn't published (and isn't previewed) doesn't exist yet: its addresses speak the default language
+  const asked = props.locale ?? localeOf(pathname)
+  const hiddenLocale = !course.published[asked] && !course.preview
+  const locale = hiddenLocale ? DEFAULT_LOCALE : asked
+  const path = props.locale ? pathname : stripLocale(pathname)
   // the kit's own words (close, cancel, retry…) follow the page; set before anything below renders
   configureStrings(locale === "en" ? stringsEn : stringsZh)
   React.useEffect(() => {
@@ -497,10 +502,11 @@ export function Shell(props: ShellProps) {
   useLanguageHint(locale, props.onSwitchLocale)
   const [open, setOpen] = useCommandPalette()
   const content = React.useRef<HTMLDivElement>(null)
-  // a new page starts at the top (the document, or the main area on a wide page); an address with #section is
-  // left to the page, which scrolls to it
+  // a new page starts at the top (the document, or the main area on a wide page), unless its address names a
+  // section that is already there; a page whose sections come later (a lesson loading) scrolls to them itself
   React.useEffect(() => {
-    if (hash) return
+    const target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null
+    if (target) return target.scrollIntoView({ block: "start" })
     window.scrollTo(0, 0)
     content.current?.parentElement?.scrollTo(0, 0)
   }, [pathname, hash])
@@ -509,8 +515,9 @@ export function Shell(props: ShellProps) {
   // the tab, history and bookmarks name the page you are on (same titles the build writes into each page's HTML)
   const syncTitle = props.syncTitle ?? true
   React.useEffect(() => {
-    if (syncTitle && course.seo) document.title = course.seo.pageMeta(pathname)?.title ?? course.seo.notFoundTitle(locale)
-  }, [pathname, locale, course, syncTitle])
+    if (!syncTitle || !course.seo) return
+    document.title = (!hiddenLocale && course.seo.pageMeta(pathname)?.title) || course.seo.notFoundTitle(locale)
+  }, [pathname, locale, course, syncTitle, hiddenLocale])
   // wide pages: the sidebar folds away, the reader's choice is remembered; the drawer closes on every navigation
   const wideOpts = props.wide?.(path) ?? false
   const wide = wideOpts !== false

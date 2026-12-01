@@ -75,7 +75,7 @@ function lesson(title: string): () => Promise<{ default: React.ComponentType }> 
   return () => Promise.resolve({ default: Content })
 }
 
-export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"] } = {}) {
+export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean } = {}) {
   return defineCourse({
     site: opts.published ? { ...SITE, published: opts.published } : SITE,
     curriculum,
@@ -88,6 +88,7 @@ export function makeCourse(opts: { accountBase?: string; published?: SiteConfig[
       "/src/content/chips/gates.mdx": lesson("门电路"),
     },
     accountBase: opts.accountBase,
+    preview: opts.preview,
     text: { zh: { search: { placeholder: "搜索测试课" } } },
     glossary: [
       { term: "电压", en: "Voltage", text: "推动电荷的压力。", textEn: "The push behind charge.", lesson: "basics/first" },
