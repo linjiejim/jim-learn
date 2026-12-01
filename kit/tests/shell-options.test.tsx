@@ -309,3 +309,27 @@ describe("switching language", () => {
     expect(seen.at(-1)).toBe("/en/learn?x=1")
   })
 })
+
+describe("search", () => {
+  it("loads the kit's ⌘K palette on first use, and it lists the lessons", async () => {
+    renderShell("/learn", { pages })
+    expect(screen.queryByPlaceholderText("搜索测试课")).toBeNull()
+    act(() => {
+      fireEvent.keyDown(window, { key: "k", metaKey: true })
+    })
+    expect(await screen.findByPlaceholderText("搜索测试课")).toBeTruthy()
+    expect(within(screen.getByRole("dialog")).getAllByRole("option").length).toBeGreaterThan(0)
+  })
+
+  it("leaves search to a course that brings its own: the kit's palette never mounts", async () => {
+    const onSearch = vi.fn()
+    renderShell("/learn", { pages, onSearch })
+    act(() => fireEvent.click(within(sidebar()!).getByText("搜索")))
+    expect(onSearch).toHaveBeenCalledTimes(1)
+    act(() => {
+      fireEvent.keyDown(window, { key: "k", metaKey: true })
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByPlaceholderText("搜索测试课")).toBeNull()
+  })
+})
