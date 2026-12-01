@@ -123,6 +123,9 @@ export function SidebarToggle({ className }: { className?: string }) {
   )
 }
 
+/** The search shortcut as this keyboard writes it. */
+const SEARCH_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"
+
 /** A plain left click goes through the router; a modified one (new tab, new window) is left to the browser. */
 function useRouted() {
   const navigate = useNavigate()
@@ -267,7 +270,7 @@ function SideNav({ props, onSearch }: { props: ShellProps; onSearch: () => void 
   return (
     <>
       <NavGroup>
-        <NavItem icon={<Search />} label={t.nav.search} onClick={onSearch} trailing={<Kbd>⌘K</Kbd>} />
+        <NavItem icon={<Search />} label={t.nav.search} onClick={onSearch} trailing={<Kbd className="pointer-coarse:hidden">{SEARCH_KEY}</Kbd>} />
         {usePages(props).map((p) =>
           p.href !== undefined ? (
             <NavItem key={p.href} icon={<p.icon />} label={p.label} href={p.href} target="_blank" trailing={<ExternalLink className="text-faint-foreground" />} />

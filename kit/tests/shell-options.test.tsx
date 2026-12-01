@@ -7,7 +7,7 @@
 import "../src/testing/setup.ts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation } from "react-router"
+import { Link, MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation } from "react-router"
 import { Hammer, Layers, Monitor } from "lucide-react"
 import { ChapterPage, CourseProvider, LessonPage, Shell, SidebarToggle, defineCourse, type Course, type ShellProps } from "../src/index.ts"
 import { TooltipProvider } from "../src/ui/index.ts"
@@ -82,6 +82,24 @@ describe("entries the course passes in", () => {
     expect(nav.queryByRole("link", { name: /基础/ })).toBeNull()
     expect(screen.getAllByRole("button", { name: "Turnery 学习" }).length).toBeGreaterThan(0)
     expect(screen.getByText("自己的账号入口")).toBeTruthy()
+  })
+
+  it("writes the search shortcut as this keyboard does, and leaves it out on touch screens", () => {
+    renderShell("/learn", { pages })
+    // jsdom's navigator.platform is not a Mac's
+    const key = within(sidebar()!).getByText("Ctrl K")
+    expect(key.className).toContain("pointer-coarse:hidden")
+  })
+
+  it("close the phone drawer on a click on the course's own links too, even one to the page already open", () => {
+    renderShell("/learn", { pages, sidebar: <li><Link to="/learn">自己的目录行</Link></li> })
+    act(() => fireEvent.click(screen.getAllByRole("button", { name: "打开菜单" })[0]))
+    const drawer = screen.getByRole("dialog")
+    // a new-tab click leaves it open; a plain one closes it before (here: without) any navigation
+    act(() => fireEvent.click(within(drawer).getByRole("link", { name: "自己的目录行" }), { metaKey: true }))
+    expect(screen.queryByRole("dialog")).toBeTruthy()
+    act(() => fireEvent.click(within(drawer).getByRole("link", { name: "自己的目录行" })))
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("hands 搜索 to the course's own ⌘K", () => {

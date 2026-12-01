@@ -41,7 +41,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.1/jim-learn-0.2.1.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.2/jim-learn-0.2.2.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -121,7 +121,7 @@ function pages() {
 | `syncTitle` | 默认每次导航按 seo 改标签页标题；自己管标题的课关掉 |
 | `scrollOnBack` | 后退、前进回到哪：默认 `"top"`，和打开新页面一样回到顶部；`"router"` 交给课程的路由（数据路由的 `<ScrollRestoration>`，Turnery），回到离开时的位置 |
 
-侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。href 带着路由的 basename（Turnery 英文版的 `/en`），新标签打开的还是同一种语言。
+侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。href 带着路由的 basename（Turnery 英文版的 `/en`），新标签打开的还是同一种语言。手机抽屉里点任何一个链接（包括课程自己 `sidebar` 里的路由链接）都立刻关上抽屉，不等下一页的代码下载完。
 
 **谁在滚动。** 普通页面滚的是整个文档，侧栏和手机顶栏用 sticky 定住：手机浏览器的地址栏能收起，iOS 点状态栏能回到顶部，页内查找和锚点也和普通网页一样。`wide` 的页面是占满窗口的应用式框架，只有主区域在里面滚。被定住的高度（手机上 48px 的顶栏）是 CSS 变量 `--shell-top`：`Page fill` 和正文小标题的锚点都扣掉它。以前（Ohmwork 线上至今）是整页在内层 div 里滚。
 
@@ -179,7 +179,7 @@ Turnery 的学习栏目要换成同一套外壳：去掉顶栏，「工作台」
 - 课程页和拆解页用 `wide`（`openFrom: 1440, topBar: false`），页面工具栏里的目录按钮换成 `<SidebarToggle />`。
 - 路由是带 `<ScrollRestoration>` 的数据路由：`scrollOnBack="router"`，后退时回到离开时的位置，和换外壳以前一样。
 - 语言保持 `t(中, en)` 和路由 basename：`locale` 给当前语言，`onSwitchLocale` 接它的切换；`syncTitle={false}`，标题和分享卡照旧。
-- 主题：不引入 kit 的 `styles.css`（那是课程正文的排版），在 Turnery 的 CSS 里加 `@source "../node_modules/jim-learn/dist/kit/src";`，并补上 kit 外壳用到、Turnery 主题里还没有的 `--z-overlay`、`--z-toast`。
+- 主题：不引入 kit 的 `styles.css`（那是课程正文的排版），在 Turnery 的 CSS 里加 `@source "../node_modules/jim-learn/dist/kit/src";`，并补上 kit 外壳用到、Turnery 主题里还没有的层级 `--z-sticky`（手机顶栏）、`--z-overlay`（抽屉、对话框）。
 
 ## 配音动画管线
 
