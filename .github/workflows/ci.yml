@@ -37,3 +37,18 @@ jobs:
         working-directory: account
       - run: npx wrangler deploy --dry-run --outdir /tmp/worker-bundle
         working-directory: account
+
+  kit-react-router-8:
+    # Turnery runs react-router 8 with a data router and lazy routes; the kit's shell and pages must work there
+    # too, not only on the react-router 7 that Ohmwork and Headroom (and this repo's lockfile) use
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save react-router@8
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npx vitest run kit

@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { MDXComponents } from "mdx/types"
 import { createAccountStore, type AccountStore } from "./account/store.ts"
-import type { Curriculum } from "./curriculum.ts"
+import { defineCurriculum, type Curriculum } from "./curriculum.ts"
 import type { GlossaryEntry } from "./glossary.ts"
 import { configureLabColors, type LabColors } from "./lab/colors.ts"
 import { DEFAULT_LOCALE, localeOf, withLocale, type Locale, type Localized, type Published } from "./locale.ts"
@@ -16,17 +16,21 @@ import { KIT_TEXT, mergeText, type KitText, type TextOverrides } from "./text.ts
  * with defineCourse and mounts <CourseProvider course={course}> above its routes; every kit page reads it.
  *
  * The globs are the course's own: Vite resolves import.meta.glob in the course's source, never inside a package.
+ *
+ * A course that only takes the shell (Turnery's learning section: its own catalogue, its own lesson pages) leaves
+ * out curriculum, seo and content, and imports from jim-learn/kit/shell.
  */
 
 type Modules = Record<string, () => Promise<{ default: React.ComponentType }>>
 
 export interface CourseOptions {
   site: SiteConfig
-  curriculum: Curriculum
-  /** The course's page titles (src/site/seo.ts), so the browser tab names the page. */
-  seo: Pick<Seo, "pageMeta" | "notFoundTitle">
+  /** The catalogue the kit's sidebar, ⌘K and pages list. Without one the course brings its own sidebar (Shell `sidebar`). */
+  curriculum?: Curriculum
+  /** The course's page titles (src/site/seo.ts), so the browser tab names the page. Without it the shell leaves the title alone. */
+  seo?: Pick<Seo, "pageMeta" | "notFoundTitle">
   /** import.meta.glob("/src/content/*\/*.mdx"): lesson text, Chinese as <slug>.mdx, English beside it as <slug>.en.mdx. */
-  content: Modules
+  content?: Modules
   /** import.meta.glob("/src/films/*\/*\/Film.tsx"): the narrated film at the top of a lesson. */
   films?: Modules
   /** import.meta.env.VITE_ACCOUNT_BASE. Empty: sign-in is off, the site is local-only. */
@@ -52,7 +56,7 @@ export interface LessonText {
 export interface Course {
   site: SiteConfig
   curriculum: Curriculum
-  seo: CourseOptions["seo"]
+  seo?: CourseOptions["seo"]
   published: Published
   progress: ProgressStore
   account: AccountStore
@@ -75,7 +79,8 @@ export interface Course {
 const CONTENT = "/src/content/"
 
 export function defineCourse(opts: CourseOptions): Course {
-  const { site, curriculum, content, films = {} } = opts
+  const { site, content = {}, films = {} } = opts
+  const curriculum = opts.curriculum ?? defineCurriculum([])
   const written = new Set(
     Object.keys(content)
       .filter((p) => p.startsWith(CONTENT) && p.endsWith(".mdx"))
@@ -178,10 +183,18 @@ export function useLocale(): Locale {
   return React.useContext(LocaleContext)
 }
 
+/**
+ * How a site path becomes the current language's. By default the language is in the path ("/learn/x" →
+ * "/en/learn/x"); a course whose router carries it as a basename (Turnery) gets paths back as they are
+ * (the shell provides that when it is given `locale`).
+ */
+export const LocalePathContext = React.createContext<(path: string, locale: Locale) => string>(withLocale)
+
 /** Turn a site path into the current language's: "/learn/x" → "/en/learn/x" on an English page. */
 export function useLocalePath(): (path: string) => string {
   const locale = useLocale()
-  return React.useCallback((path: string) => withLocale(path, locale), [locale])
+  const localize = React.useContext(LocalePathContext)
+  return React.useCallback((path: string) => localize(path, locale), [localize, locale])
 }
 
 /** The kit's words (with the course's changes) in the current language. Outside a course: the kit's own. */

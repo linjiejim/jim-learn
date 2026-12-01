@@ -9,6 +9,7 @@
 | 入口 | 内容 | 能在 Node 里用 |
 | --- | --- | --- |
 | `jim-learn/kit` | `defineCourse` / `CourseProvider`；外壳 `Shell`；页面 `LessonPage`、`ChapterPage`、`HomePage`、`GlossaryPage`、`NotFoundPage`；`ShareButton`、本页目录（`useToc`、`TocAside`、`TocButton`）、MDX 组件（`Note`、`Tip`、`Warn`、`Figure`、`Quiz`、`TocContext`、`HeadingIdContext`）；进度和账号的 store、`AccountDialog`；`useLocale`、`useLocalePath`、`useCopy`、`useKitText`；以及下面 `config` 的全部 | 否 |
+| `jim-learn/kit/shell` | 只要外壳的课用（Turnery 的学习栏目）：`defineCourse`、`CourseProvider`、`Shell`、`SidebarToggle`、`useShellLayout`、语言 hooks、`NotFoundPage`，不带课程页，也就不需要装 MDX 和 KaTeX | 否 |
 | `jim-learn/kit/config` | 不依赖 React 的部分：`defineSite`、`defineCurriculum`、`createSeo`、语言和路径（`withLocale` 等）、kit 的中英文案 `KIT_TEXT`、`glossaryText` | 是 |
 | `jim-learn/kit/ui` | kit 用到的 jim-uiux 组件，一份（见下文「jim-uiux 组件」） | 否 |
 | `jim-learn/kit/lib` | `cn`、外观切换、组件自己的文案（`configureStrings`）、分类色 `catVar`、横向滚动的边缘渐隐、延迟出现的加载标记 | 否 |
@@ -103,15 +104,32 @@ function pages() {
 
 课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。`HomePage` 也是薄包装：标题、一段话、旁边的演示实验、随手查的卡片。
 
+**外壳的选项。** Ohmwork、Headroom 只用前两项，其余是给形状不同的课（Turnery 的学习栏目）留的，默认行为不变：
+
+| `Shell` 的 prop | 做什么 |
+| --- | --- |
+| `pages` | 侧栏顶部和 ⌘K「页面」里，首页后面的条目，按语言给。`{ path }` 是站内页面（`exact` 只在这一页高亮），`{ href }` 是站外链接，新标签打开 |
+| `search` | ⌘K 里课程自己的分组（工具、速查的小节） |
+| `home` | 首页指向哪（默认 `/`）；`false` 表示课程在 `pages` 里自己列第一项 |
+| `glossaryPath` | `<GlossaryPage>` 挂在哪（默认 `/glossary`），侧栏和 ⌘K 的术语跟着指过去 |
+| `sidebar` | 换掉侧栏里的课程目录：目录形状不同的课（主线 / 选修、条目种类）放自己的列表 |
+| `brand`、`account` | 换掉品牌按钮里的标志和名字、页脚的账号入口（课程自己的登录） |
+| `onSearch` | 课程有自己的 ⌘K：侧栏的「搜索」调它，kit 的搜索面板不挂 |
+| `wide` | 哪些页面要整个宽度（播放式课程页、整宽的立体视图）：侧栏收起，`openFrom` 宽度以上默认展开，读者的选择记在 `<存储键>:wide-sidebar`；`topBar: false` 去掉手机顶栏。页面在自己的工具栏里放 `<SidebarToggle />`（md 以上收起 / 展开，窄屏打开抽屉），`useShellLayout()` 读状态 |
+| `locale`、`onSwitchLocale` | 语言不在路径里、而在路由的 basename 里的课（Turnery）：链接原样不加 `/en`，切换语言走课程自己的方式（整页跳转） |
+| `syncTitle` | 默认每次导航按 seo 改标签页标题；自己管标题的课关掉 |
+
+侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。kit 的页面可以挂在数据路由里，也可以是懒加载路由（`lazy: async () => ({ Component: LessonPage })`）。
+
 **6. 工具包。** `src/lab/index.ts` 先 `export * from "jim-learn/kit/lab"`，再导出课程自己的零件（电路图、流量图、仿真）。组件照旧 `import … from "@/lab"`，不用改。
 
 **7. 构建和测试。** `vite.config.ts` 用 `sitePages(seo, { root: import.meta.dirname })`，`test.setupFiles` 写 `["jim-learn/kit/testing/setup"]`。课程冒烟测试用 `renderLesson` + `checkLesson`，分享卡用 `staleOgCards`。设计守卫和对比度检查仍是 jim-uiux 的文件，留在课程里，`design-guard.config.json` 的 `themeFiles` 指向 `node_modules/jim-learn/dist/kit/styles/theme.css`。
 
 ## 几个取舍和理由
 
-**路由：react-router 是宽松的 peer 依赖（`>=7 <9`），只在 `kit/src/router.ts` 一处 import。** Ohmwork、Headroom 用 react-router-dom 7，它本身就是 react-router 7 的转出口，同一份路由上下文；Turnery 用 react-router 8 的数据路由，kit 用到的 `Link`、`Outlet`、`useLocation`、`useNavigate`、`useParams`、`useSearchParams` 两个版本都有、用法一样。另一种做法是把链接组件和当前路径由课程注入，但 kit 的页面还要 `useParams` 和 `Outlet`，全注入一遍很啰嗦，换来的只是不依赖一个各课都已经在用的包。以后哪个版本改了名字，改 `router.ts` 一个文件。
+**路由：react-router 是宽松的 peer 依赖（`>=7 <9`），只在 `kit/src/router.ts` 一处 import。** Ohmwork、Headroom 用 react-router-dom 7，它本身就是 react-router 7 的转出口，同一份路由上下文；Turnery 用 react-router 8 的数据路由，kit 用到的 `Link`、`Outlet`、`useLocation`、`useNavigate`、`useParams`、`useSearchParams` 两个版本都有、用法一样。另一种做法是把链接组件和当前路径由课程注入，但 kit 的页面还要 `useParams` 和 `Outlet`，全注入一遍很啰嗦，换来的只是不依赖一个各课都已经在用的包。以后哪个版本改了名字，改 `router.ts` 一个文件。CI 另有一个任务把 react-router 换成 8 再跑 kit 的类型检查和测试，其中一条用 `createMemoryRouter` + 懒加载路由挂外壳和课程页。
 
-**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。
+**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 比 jim-uiux 多了几处向后兼容的改动（`hidden` 整栏收起、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar`），应该回馈给 jim-uiux，下次从 jim-uiux 更新组件时别覆盖掉。
 
 **颜色含义归课程，形状归 kit。** `Plot` 默认依次发的颜色、`Timing` 默认的信号色由课程在 `defineCourse({ colors })` 里给，kit 只认「一组系列色 + 一个信号色」这个形状，值都是主题的分类色。
 
@@ -143,6 +161,16 @@ function pages() {
 - `compare.tsx` 的 `VsReadout`（仿真值和理论值并排）、`random.ts` 的种子随机数：同上。
 - Ohmwork 的 `audit-mobile-labs.mjs`（手机上实验卡的专项检查）：`jim-learn-audit` 已经覆盖手机宽度，专项检查要不要并进来，等 Ohmwork 接入时看。
 - Turnery 的分步配音 `scripts/voice/build.py`：一步一段，和整片配音的混音规则不同，只共享 MiniMax 客户端（`jim-learn-films path` 给出它的目录）。
+
+## Turnery 怎么接
+
+Turnery 的学习栏目要换成同一套外壳：去掉顶栏，「工作台」「桌面版」进侧栏，和 Ohmwork 的「工具箱」「符号速查」同一层；课程正文保留播放式。对应到 kit：
+
+- 从 `jim-learn/kit/shell` 拿外壳；`defineCourse` 只给 `site`（不给 `accountBase`，登录照旧用 Turnery 自己懒加载的那套，放进 `account`）。
+- `pages` 放「从这里开始」（`exact`）、案例拆解、工具图鉴、术语表、工作台、桌面版；`sidebar` 放 Turnery 自己的目录（主线 / 选修、条目种类、综合项目），`onSearch` 接它自己的 ⌘K，`brand` 放它的标志。
+- 课程页和拆解页用 `wide`（`openFrom: 1440, topBar: false`），页面工具栏里的目录按钮换成 `<SidebarToggle />`。
+- 语言保持 `t(中, en)` 和路由 basename：`locale` 给当前语言，`onSwitchLocale` 接它的切换；`syncTitle={false}`，标题和分享卡照旧。
+- 主题：不引入 kit 的 `styles.css`（那是课程正文的排版），在 Turnery 的 CSS 里加 `@source "../node_modules/jim-learn/dist/kit/src";`，并补上 kit 外壳用到、Turnery 主题里还没有的 `--z-overlay`、`--z-toast`。
 
 ## 配音动画管线
 

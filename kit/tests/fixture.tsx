@@ -75,9 +75,9 @@ function lesson(title: string): () => Promise<{ default: React.ComponentType }> 
   return () => Promise.resolve({ default: Content })
 }
 
-export function makeCourse(opts: { accountBase?: string } = {}) {
+export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"] } = {}) {
   return defineCourse({
-    site: SITE,
+    site: opts.published ? { ...SITE, published: opts.published } : SITE,
     curriculum,
     seo,
     // basics/second is listed but not written; basics/first has English too

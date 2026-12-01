@@ -36,6 +36,11 @@ describe("entry boundaries", () => {
     })
   }
 
+  it("kit/src/shell.ts pulls in no MDX and no KaTeX: a course that takes only the shell needn't install them", () => {
+    const g = graph("kit/src/shell.ts")
+    expect(g.packages.filter((p) => /^(@mdx-js\/react|katex)$/.test(p))).toEqual([])
+  })
+
   for (const entry of ["kit/src/config.ts", "kit/src/vite.ts"]) {
     it(`${entry} stays loadable in plain Node (no React, no DOM)`, () => {
       const g = graph(entry)

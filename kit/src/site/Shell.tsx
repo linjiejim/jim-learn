@@ -1,25 +1,45 @@
 import * as React from "react"
 import type { LucideIcon } from "lucide-react"
-import { BookA, Circle, CircleCheck, CircleDashed, CloudOff, Home, Moon, Search, Sun, User } from "lucide-react"
+import { BookA, Circle, CircleCheck, CircleDashed, CloudOff, ExternalLink, Home, Moon, PanelLeft, Search, Sun, User } from "lucide-react"
 import { AppShell, NavGroup, NavItem } from "../ui/app-shell.tsx"
 import { CommandGroup, CommandItem, CommandPalette, useCommandPalette } from "../ui/command-palette.tsx"
 import { IconButton } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
 import { notify } from "../ui/toast.tsx"
 import { resolveAppearance, useAppearance } from "../lib/appearance.ts"
-import { configureStrings, en as stringsEn, zh as stringsZh } from "../lib/strings.ts"
+import { cn } from "../lib/utils.ts"
+import { configureStrings, en as stringsEn, s as strings, zh as stringsZh } from "../lib/strings.ts"
 import { AccountDialog } from "../account/AccountDialog.tsx"
-import { LocaleContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
+import { LocaleContext, LocalePathContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { glossaryText } from "../glossary.ts"
 import { LANG_TAG, LOCALE_NAME, localeOf, stripLocale, withLocale, type Locale } from "../locale.ts"
 import { Outlet, useLocation, useNavigate } from "../router.ts"
 
-/** A page of the course's own, at the top of the sidebar and in ⌘K (工具箱, 速查…), in the current language. */
-export interface NavPage {
-  path: string
+/**
+ * An entry at the top of the sidebar and in ⌘K's 页面, in the current language: a page of the course's own
+ * (工具箱, 速查, Turnery's 工作台), or a link that leaves the site (`href`, opens in a new tab).
+ */
+export type NavPage = {
   label: string
   icon: LucideIcon
   keywords?: string[]
+} & (
+  | {
+      /** A site path, without the language ("/tools"). */
+      path: string
+      /** Highlighted only on this very path, not on the pages below it ("/learn" when lessons live under /learn/…). */
+      exact?: boolean
+      href?: never
+    }
+  | { href: string; path?: never; exact?: never }
+)
+
+/** A page that wants the whole width: the sidebar folds away (the kit's SidebarToggle brings it back). */
+export interface WideOptions {
+  /** From this window width the sidebar starts out shown (Turnery: 1440). Default: folded. The reader's choice is remembered. */
+  openFrom?: number
+  /** Keep the 48px top bar on phones. Off for a page with its own bar and a SidebarToggle in it. Default: kept. */
+  topBar?: boolean
 }
 
 /** A group of ⌘K results after the lessons and pages (a course's tools, its reference sections). */
@@ -29,15 +49,88 @@ export interface SearchGroup {
 }
 
 export interface ShellProps {
-  /** The course's own pages after 首页, in the language asked for. 术语表 follows them when the course has a glossary. */
+  /** The course's own entries after 首页, in the language asked for. 术语表 follows them when the course has a glossary. */
   pages?: (locale: Locale) => NavPage[]
+  /** Where 首页 points ("/" by default), or false when the course lists its own first entry in `pages`. */
+  home?: string | false
+  /** Where the course mounts <GlossaryPage> ("/glossary" by default): the sidebar entry and ⌘K's terms link there. */
+  glossaryPath?: string
   /** ⌘K groups between 页面 and 术语. Its placeholder is the kit's `search.placeholder` (defineCourse `text`). */
   search?: (locale: Locale) => SearchGroup[]
+  /** The course brings its own ⌘K: 搜索 in the sidebar calls this, and the kit's palette isn't mounted. */
+  onSearch?: () => void
   /**
    * Replace the curriculum in the sidebar: a course whose catalogue has another shape (Turnery's main line and
    * electives) keeps its own list and still gets the rest of the shell.
    */
   sidebar?: React.ReactNode
+  /** Replace the mark and name in the brand button (a mark the one-stroke BrandMark can't draw). */
+  brand?: React.ReactNode
+  /** Replace the account entry in the sidebar footer (a course with its own sign-in); null for none. */
+  account?: React.ReactNode
+  /** Pages that fill the width with the sidebar folded away (Turnery's played lessons; a full-width 3D view). Gets the path without language. */
+  wide?: (path: string) => boolean | WideOptions
+  /**
+   * The page's language when the course doesn't put it in the path (Turnery: the router's basename is "/en").
+   * Links are then left as they are, and switching language calls `onSwitchLocale`.
+   */
+  locale?: Locale
+  /** Switch language the course's way (a reload under another basename). Default: the same page under /en or the root. */
+  onSwitchLocale?: (locale: Locale) => void
+  /** Name the browser tab from the course's seo on every navigation (default). Off for a course that names its own. */
+  syncTitle?: boolean
+}
+
+/** What a page can ask of the shell around it: is it a wide page, is the sidebar shown, show it or open the drawer. */
+export interface ShellLayout {
+  wide: boolean
+  sidebarOpen: boolean
+  setSidebarOpen(open: boolean): void
+  openDrawer(): void
+}
+
+const ShellLayoutContext = React.createContext<ShellLayout>({ wide: false, sidebarOpen: true, setSidebarOpen: () => {}, openDrawer: () => {} })
+
+export function useShellLayout(): ShellLayout {
+  return React.useContext(ShellLayoutContext)
+}
+
+/**
+ * The sidebar toggle for a wide page's own bar: from md up it folds the sidebar away or brings it back
+ * (remembered); narrower, it opens the drawer.
+ */
+export function SidebarToggle({ className }: { className?: string }) {
+  const layout = useShellLayout()
+  return (
+    <>
+      {layout.wide && (
+        <IconButton
+          label={layout.sidebarOpen ? strings().collapseSidebar : strings().expandSidebar}
+          aria-pressed={layout.sidebarOpen}
+          className={cn("max-md:hidden", className)}
+          onClick={() => layout.setSidebarOpen(!layout.sidebarOpen)}
+        >
+          <PanelLeft />
+        </IconButton>
+      )}
+      <IconButton label={strings().openMenu} className={cn("md:hidden", className)} onClick={layout.openDrawer}>
+        <PanelLeft />
+      </IconButton>
+    </>
+  )
+}
+
+/** A plain left click goes through the router; a modified one (new tab, new window) is left to the browser. */
+function useRouted() {
+  const navigate = useNavigate()
+  return React.useCallback(
+    (to: string) => (e: React.MouseEvent<HTMLElement>) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      navigate(to)
+    },
+    [navigate],
+  )
 }
 
 /** The course's mark: its stroke (site.mark) on a filled rounded square. */
@@ -51,14 +144,18 @@ export function BrandMark({ className }: { className?: string }) {
   )
 }
 
-function Brand() {
+function Brand({ home, children }: { home: string; children?: React.ReactNode }) {
   const navigate = useNavigate()
   const to = useLocalePath()
   const { site } = useCourse()
   return (
-    <button type="button" onClick={() => navigate(to("/"))} className="flex items-center gap-2 rounded-md px-1 text-body font-semibold">
-      <BrandMark className="size-5 shrink-0" />
-      {site.name}
+    <button type="button" onClick={() => navigate(to(home))} className="flex items-center gap-2 rounded-md px-1 text-body font-semibold">
+      {children ?? (
+        <>
+          <BrandMark className="size-5 shrink-0" />
+          {site.name}
+        </>
+      )}
     </button>
   )
 }
@@ -68,10 +165,11 @@ function usePages(props: ShellProps): NavPage[] {
   const locale = useLocale()
   const { nav } = useKitText()
   const { glossary } = useCourse()
+  const home = props.home ?? "/"
   return [
-    { path: "/", label: nav.home, icon: Home, keywords: nav.homeKeywords },
+    ...(home === false ? [] : [{ path: home, exact: true, label: nav.home, icon: Home, keywords: nav.homeKeywords }]),
     ...(props.pages?.(locale) ?? []),
-    ...(glossary.length ? [{ path: "/glossary", label: nav.glossary, icon: BookA, keywords: nav.glossaryKeywords }] : []),
+    ...(glossary.length ? [{ path: props.glossaryPath ?? "/glossary", label: nav.glossary, icon: BookA, keywords: nav.glossaryKeywords }] : []),
   ]
 }
 
@@ -87,7 +185,7 @@ function PreloadChapter({ keys }: { keys: string[] }) {
 /** The curriculum: stages, their chapters with progress, and the open chapter's lessons. */
 function CurriculumNav() {
   const path = stripLocale(useLocation().pathname)
-  const navigate = useNavigate()
+  const routed = useRouted()
   const course = useCourse()
   const progress = course.progress.useProgress()
   const locale = useLocale()
@@ -108,7 +206,8 @@ function CurriculumNav() {
                   icon={<chapter.icon />}
                   label={chapterText(chapter, locale).title}
                   active={open && !activeLesson}
-                  onClick={() => navigate(to(chapterPath(chapter.id)))}
+                  href={to(chapterPath(chapter.id))}
+                  onClick={routed(to(chapterPath(chapter.id)))}
                   trailing={
                     <span className="tabular text-caption text-faint-foreground">
                       {progress.chapterCount(chapter)}/{chapter.lessons.length}
@@ -128,7 +227,8 @@ function CurriculumNav() {
                             icon={progress.isDone(key) ? <CircleCheck className="text-success" /> : written ? <Circle className="text-faint-foreground" /> : <CircleDashed className="text-faint-foreground" />}
                             label={lessonText(key, lesson, locale).title}
                             active={activeLesson === lesson.slug}
-                            onClick={() => navigate(to(lessonPath(key)))}
+                            href={to(lessonPath(key))}
+                            onClick={routed(to(lessonPath(key)))}
                             trailing={written ? undefined : <span className="text-caption text-faint-foreground">{t.lesson.draft}</span>}
                           />
                         )
@@ -147,16 +247,27 @@ function CurriculumNav() {
 
 function SideNav({ props, onSearch }: { props: ShellProps; onSearch: () => void }) {
   const path = stripLocale(useLocation().pathname)
-  const navigate = useNavigate()
+  const routed = useRouted()
   const to = useLocalePath()
   const t = useKitText()
   return (
     <>
       <NavGroup>
         <NavItem icon={<Search />} label={t.nav.search} onClick={onSearch} trailing={<Kbd>⌘K</Kbd>} />
-        {usePages(props).map((p) => (
-          <NavItem key={p.path} icon={<p.icon />} label={p.label} active={path === p.path || (p.path !== "/" && path.startsWith(`${p.path}/`))} onClick={() => navigate(to(p.path))} />
-        ))}
+        {usePages(props).map((p) =>
+          p.href !== undefined ? (
+            <NavItem key={p.href} icon={<p.icon />} label={p.label} href={p.href} target="_blank" trailing={<ExternalLink className="text-faint-foreground" />} />
+          ) : (
+            <NavItem
+              key={p.path}
+              icon={<p.icon />}
+              label={p.label}
+              active={path === p.path || (!p.exact && p.path !== "/" && path.startsWith(`${p.path}/`))}
+              href={to(p.path)}
+              onClick={routed(to(p.path))}
+            />
+          ),
+        )}
       </NavGroup>
       {props.sidebar ?? <CurriculumNav />}
     </>
@@ -223,11 +334,11 @@ function AppearanceToggle() {
 }
 
 /** Bottom of the sidebar: optional account sync, then one quiet line for where the code lives and who made it. */
-function SidebarFooter() {
+function SidebarFooter({ account }: { account: React.ReactNode | undefined }) {
   const { site } = useCourse()
   return (
     <div className="flex flex-col gap-0.5">
-      <AccountFooterEntry />
+      {account === undefined ? <AccountFooterEntry /> : account}
       {/* inline, not flex: the space before "by" is a real one, for copying and screen readers. "GitHub" and the
           smaller "by Jim Lin" share one baseline; the icon is centred and stays out of the baseline. */}
       <p className="flex h-(--nav-item-h) min-w-0 items-center px-2 text-muted-foreground">
@@ -280,7 +391,13 @@ function SearchPalette({ props, open, onOpenChange }: { props: ShellProps; open:
       </CommandGroup>
       <CommandGroup heading={t.search.pages}>
         {pages.map((p) => (
-          <CommandItem key={p.path} value={`page ${p.label}`} icon={<p.icon />} keywords={p.keywords} onSelect={() => navigate(to(p.path))}>
+          <CommandItem
+            key={p.path ?? p.href}
+            value={`page ${p.label}`}
+            icon={<p.icon />}
+            keywords={p.keywords}
+            onSelect={() => (p.href !== undefined ? window.open(p.href, "_blank", "noreferrer") : navigate(to(p.path)))}
+          >
             {p.label}
           </CommandItem>
         ))}
@@ -299,7 +416,7 @@ function SearchPalette({ props, open, onOpenChange }: { props: ShellProps; open:
           {course.glossary.map((g) => {
             const words = glossaryText(g, locale)
             return (
-              <CommandItem key={g.term} value={`term ${g.term} ${g.en ?? ""}`} icon={<BookA />} hint={words.alt} keywords={[g.term, ...(g.en ? [g.en] : [])]} onSelect={() => navigate(to(`/glossary?q=${encodeURIComponent(words.term)}`))}>
+              <CommandItem key={g.term} value={`term ${g.term} ${g.en ?? ""}`} icon={<BookA />} hint={words.alt} keywords={[g.term, ...(g.en ? [g.en] : [])]} onSelect={() => navigate(to(`${props.glossaryPath ?? "/glossary"}?q=${encodeURIComponent(words.term)}`))}>
                 {words.term}
               </CommandItem>
             )
@@ -314,7 +431,7 @@ function SearchPalette({ props, open, onOpenChange }: { props: ShellProps; open:
  * The other language, as one quiet text button beside the appearance icon: the same page in English or Chinese.
  * Only once a second language is published (site.published).
  */
-function LanguageSwitch() {
+function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
   const { pathname, search, hash } = useLocation()
   const navigate = useNavigate()
   const locale = useLocale()
@@ -325,7 +442,7 @@ function LanguageSwitch() {
     <button
       type="button"
       lang={LANG_TAG[other]}
-      onClick={() => navigate(withLocale(stripLocale(pathname), other) + search + hash)}
+      onClick={() => (onSwitch ? onSwitch(other) : navigate(withLocale(stripLocale(pathname), other) + search + hash))}
       className="h-(--control-sm) shrink-0 rounded-md px-1.5 text-small text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
     >
       {other === "en" ? "EN" : "中文"}
@@ -338,7 +455,7 @@ function LanguageSwitch() {
  * A reader whose browser prefers the other language hears once that it exists: one quiet toast with a switch, in
  * that language. Never redirects, never repeats (remembered on this device).
  */
-function useLanguageHint(locale: Locale) {
+function useLanguageHint(locale: Locale, onSwitch?: (locale: Locale) => void) {
   const navigate = useNavigate()
   const course = useCourse()
   React.useEffect(() => {
@@ -356,8 +473,9 @@ function useLanguageHint(locale: Locale) {
       return
     }
     const words = course.text(other).nav
-    notify.info(words.alsoIn, { action: { label: words.switchTo, onClick: () => navigate(withLocale(stripLocale(window.location.pathname), other) + window.location.search) } })
-  }, [locale, navigate, course])
+    const go = () => (onSwitch ? onSwitch(other) : navigate(withLocale(stripLocale(window.location.pathname), other) + window.location.search))
+    notify.info(words.alsoIn, { action: { label: words.switchTo, onClick: go } })
+  }, [locale, navigate, course, onSwitch])
 }
 
 /**
@@ -366,25 +484,62 @@ function useLanguageHint(locale: Locale) {
  * pages (both the Chinese ones at the root and the English ones under /en).
  */
 export function Shell(props: ShellProps) {
-  const { pathname } = useLocation()
-  const locale = localeOf(pathname)
+  const { pathname, hash } = useLocation()
+  const locale = props.locale ?? localeOf(pathname)
+  const path = props.locale ? pathname : stripLocale(pathname)
   const course = useCourse()
   // the kit's own words (close, cancel, retry…) follow the page; set before anything below renders
   configureStrings(locale === "en" ? stringsEn : stringsZh)
   React.useEffect(() => {
     document.documentElement.lang = LANG_TAG[locale]
   }, [locale])
-  useLanguageHint(locale)
+  useLanguageHint(locale, props.onSwitchLocale)
   const [open, setOpen] = useCommandPalette()
   const content = React.useRef<HTMLDivElement>(null)
-  // the main area scrolls on its own, so a new page has to be sent back to the top by hand
+  // the main area scrolls on its own, so a new page has to be sent back to the top by hand; an address with
+  // #section is left to the page, which scrolls to it
   React.useEffect(() => {
-    content.current?.parentElement?.scrollTo(0, 0)
-  }, [pathname])
+    if (!hash) content.current?.parentElement?.scrollTo(0, 0)
+  }, [pathname, hash])
   // the tab, history and bookmarks name the page you are on (same titles the build writes into each page's HTML)
+  const syncTitle = props.syncTitle ?? true
   React.useEffect(() => {
-    document.title = course.seo.pageMeta(pathname)?.title ?? course.seo.notFoundTitle(locale)
-  }, [pathname, locale, course])
+    if (syncTitle && course.seo) document.title = course.seo.pageMeta(pathname)?.title ?? course.seo.notFoundTitle(locale)
+  }, [pathname, locale, course, syncTitle])
+  // wide pages: the sidebar folds away, the reader's choice is remembered; the drawer closes on every navigation
+  const wideOpts = props.wide?.(path) ?? false
+  const wide = wideOpts !== false
+  const wideKey = `${course.site.storageKey}:wide-sidebar`
+  const openFrom = typeof wideOpts === "object" ? wideOpts.openFrom : undefined
+  const [sidebarChoice, setSidebarChoice] = React.useState<boolean | null>(() => {
+    try {
+      const v = localStorage.getItem(wideKey)
+      return v ? v === "open" : null
+    } catch {
+      return null
+    }
+  })
+  const sidebarOpen = sidebarChoice ?? (openFrom !== undefined && typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(min-width: ${openFrom}px)`).matches)
+  const [drawer, setDrawer] = React.useState(false)
+  React.useEffect(() => setDrawer(false), [pathname])
+  const layout = React.useMemo<ShellLayout>(
+    () => ({
+      wide,
+      sidebarOpen: !wide || sidebarOpen,
+      setSidebarOpen: (open) => {
+        setSidebarChoice(open)
+        try {
+          localStorage.setItem(wideKey, open ? "open" : "closed")
+        } catch {
+          /* private mode: for this visit */
+        }
+      },
+      openDrawer: () => setDrawer(true),
+    }),
+    [wide, sidebarOpen, wideKey],
+  )
+  // a course with the language in its router's basename gets its paths back as they are
+  const localize = React.useCallback((p: string) => p, [])
   // the browser chrome matches the page, also when the sidebar toggle overrides the OS
   const { resolved } = useAppearance()
   React.useEffect(() => {
@@ -395,26 +550,33 @@ export function Shell(props: ShellProps) {
   React.useEffect(() => {
     void course.account.initAuth()
   }, [course])
-  return (
-    <LocaleContext.Provider value={locale}>
+  const shell = (
+    <ShellLayoutContext.Provider value={layout}>
       <AppShell
-        brand={<Brand />}
+        brand={<Brand home={props.home || "/"}>{props.brand}</Brand>}
         actions={
           <>
-            <LanguageSwitch />
+            <LanguageSwitch onSwitch={props.onSwitchLocale} />
             <AppearanceToggle />
           </>
         }
-        sidebar={<SideNav props={props} onSearch={() => setOpen(true)} />}
-        footer={<SidebarFooter />}
+        sidebar={<SideNav props={props} onSearch={props.onSearch ?? (() => setOpen(true))} />}
+        footer={<SidebarFooter account={props.account} />}
+        hidden={wide && !sidebarOpen}
+        mobileBar={!wide || (typeof wideOpts === "object" && wideOpts.topBar !== undefined ? wideOpts.topBar : true)}
+        mobileOpen={drawer}
+        onMobileOpenChange={setDrawer}
       >
-        {/* full height, so a page that fills the window (Page fill) can size itself to it */}
+        {/* full height, so a page that fills the window (Page fill, a wide page) can size itself to it */}
         <div ref={content} className="h-full">
           <Outlet />
         </div>
       </AppShell>
-      <SearchPalette props={props} open={open} onOpenChange={setOpen} />
+      {!props.onSearch && <SearchPalette props={props} open={open} onOpenChange={setOpen} />}
       <AccountDialog />
-    </LocaleContext.Provider>
+    </ShellLayoutContext.Provider>
+  )
+  return (
+    <LocaleContext.Provider value={locale}>{props.locale ? <LocalePathContext.Provider value={localize}>{shell}</LocalePathContext.Provider> : shell}</LocaleContext.Provider>
   )
 }

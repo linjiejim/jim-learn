@@ -54,7 +54,10 @@ describe("shell", () => {
     expect(screen.getAllByRole("button", { name: SITE.name }).length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "GitHub" }).getAttribute("href")).toBe(SITE.repo)
     expect(screen.getByRole("link", { name: SITE.author.name }).getAttribute("href")).toBe(SITE.author.url)
-    for (const name of ["首页", "术语表", "基础", "波", "芯片"]) expect(screen.getAllByRole("button", { name: new RegExp(name) }).length).toBeGreaterThan(0)
+    // sidebar entries are links: they open in a new tab like any link, and a plain click is routed in the app
+    const nav = within(document.querySelector("aside nav") as HTMLElement)
+    for (const [name, href] of [["首页", "/"], ["术语表", "/glossary"], ["基础", "/learn/basics"], ["波", "/learn/waves"], ["芯片", "/learn/chips"]])
+      expect(nav.getByRole("link", { name: new RegExp(name) }).getAttribute("href")).toBe(href)
     expect(document.title).toBe("Testwork · 测试课")
     // no account center configured: no sign-in anywhere
     expect(screen.queryByRole("button", { name: "登录同步进度" })).toBeNull()
@@ -62,9 +65,12 @@ describe("shell", () => {
 
   it("opens the current chapter and marks a lesson not written yet", () => {
     renderAt("/learn/basics/first")
-    const second = screen.getByRole("button", { name: /第二课/ })
-    expect(second.textContent).toContain("编写中")
-    expect(screen.getByRole("button", { name: /第一课/ }).getAttribute("aria-current")).toBe("page")
+    const nav = within(document.querySelector("aside nav") as HTMLElement)
+    expect(nav.getByRole("link", { name: /第二课/ }).textContent).toContain("编写中")
+    expect(nav.getByRole("link", { name: /第一课/ }).getAttribute("aria-current")).toBe("page")
+    // a plain click goes through the router, no page load
+    act(() => fireEvent.click(nav.getByRole("link", { name: /波/ })))
+    expect(document.title).toBe("波 · Testwork")
   })
 
   it("shows the sign-in entry once an account center is configured", () => {
@@ -92,7 +98,8 @@ describe("lesson page", () => {
   it("lists the sections, and says a lesson isn't written yet without offering to finish it", async () => {
     const { unmount } = renderAt("/learn/basics/first")
     await screen.findByText("第一课的正文。")
-    expect(screen.getAllByText("本页内容").length).toBeGreaterThan(0)
+    // the sections register themselves once the lesson has rendered
+    expect((await screen.findAllByText("本页内容")).length).toBeGreaterThan(0)
     unmount()
     renderAt("/learn/basics/second")
     expect(screen.getByText("这节课还在编写中")).toBeTruthy()
@@ -115,8 +122,9 @@ describe("English under /en", () => {
     renderAt("/en/learn/basics/first")
     expect(await screen.findByText("Lesson one的正文。")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Mark as done" })).toBeTruthy()
-    expect(screen.getAllByRole("button", { name: /Basics/ }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole("button", { name: /波/ }).length).toBeGreaterThan(0)
+    const nav = within(document.querySelector("aside nav") as HTMLElement)
+    expect(nav.getByRole("link", { name: /Basics/ }).getAttribute("href")).toBe("/en/learn/basics")
+    expect(nav.getByRole("link", { name: /波/ }).getAttribute("href")).toBe("/en/learn/waves")
     expect(document.documentElement.lang).toBe("en")
     // links stay in English
     expect(screen.getByRole("link", { name: /Next/ }).getAttribute("href")).toBe("/en/learn/basics/second")
@@ -131,7 +139,7 @@ describe("English under /en", () => {
 describe("chapter, home and glossary", () => {
   it("lists a chapter's lessons with 编写中 on the unwritten one", () => {
     renderAt("/learn/basics")
-    const second = screen.getByRole("link", { name: /第二课/ })
+    const second = within(screen.getByRole("main")).getByRole("link", { name: /第二课/ })
     expect(second.textContent).toContain("编写中")
   })
 

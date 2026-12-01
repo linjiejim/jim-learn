@@ -12,6 +12,12 @@ import { Tooltip } from "./tooltip.tsx"
  * App shell: sidebar 240 (collapsible to 56, remembered, never changed by
  * resizing), main area scrolls on its own. Below md the sidebar becomes a
  * drawer opened from a 48px top bar.
+ *
+ * jim-learn/kit additions (backwards compatible, to upstream to jim-uiux): `hidden` folds the sidebar away
+ * entirely for a page that needs the full width; `mobileBar={false}` drops the 48px top bar for a page with a
+ * bar of its own; the drawer can be controlled from outside (`mobileOpen`); NavItem takes `target` and passes
+ * the click event, so an item can be a real link that the app routes itself. The root carries
+ * data-sidebar="open|collapsed|hidden" and the group/shell class for pages that adapt to the room they get.
  */
 const KEY = "sidebar:collapsed"
 const ShellCtx = React.createContext<{ collapsed: boolean; closeMobile: () => void }>({ collapsed: false, closeMobile: () => {} })
@@ -22,6 +28,10 @@ export function AppShell({
   actions,
   footer,
   children,
+  hidden = false,
+  mobileBar = true,
+  mobileOpen: mobileOpenProp,
+  onMobileOpenChange,
 }: {
   sidebar: React.ReactNode
   brand: React.ReactNode
@@ -30,16 +40,32 @@ export function AppShell({
   /** Account, settings entry. Hidden while collapsed. */
   footer?: React.ReactNode
   children: React.ReactNode
+  /** Fold the sidebar away entirely at md+ (no 56px rail): a page that needs the whole width. The drawer still works. */
+  hidden?: boolean
+  /** The 48px top bar below md. Off for a page that brings its own bar (and a way to open the drawer). */
+  mobileBar?: boolean
+  /** Control the drawer from outside (a toggle in the page's own bar). */
+  mobileOpen?: boolean
+  onMobileOpenChange?: (open: boolean) => void
 }) {
   const [collapsed, setCollapsed] = React.useState(() => typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "1")
-  const [mobileOpen, setMobileOpen] = React.useState(false)
+  const [mobileOpenState, setMobileOpenState] = React.useState(false)
+  const mobileOpen = mobileOpenProp ?? mobileOpenState
+  const onChange = React.useRef(onMobileOpenChange)
+  React.useEffect(() => {
+    onChange.current = onMobileOpenChange
+  })
+  const setMobileOpen = React.useCallback((open: boolean) => {
+    setMobileOpenState(open)
+    onChange.current?.(open)
+  }, [])
   // The drawer is CSS-hidden at md+, but a still-open modal would keep blocking the page.
   React.useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)")
     const on = () => mq.matches && setMobileOpen(false)
     mq.addEventListener("change", on)
     return () => mq.removeEventListener("change", on)
-  }, [])
+  }, [setMobileOpen])
   const toggle = () => {
     setCollapsed((c) => {
       localStorage.setItem(KEY, c ? "0" : "1")
@@ -47,34 +73,38 @@ export function AppShell({
     })
   }
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="group/shell flex h-dvh overflow-hidden" data-sidebar={hidden ? "hidden" : collapsed ? "collapsed" : "open"}>
       <ShellCtx.Provider value={{ collapsed, closeMobile: () => {} }}>
-        <aside
-          className={cn(
-            "flex shrink-0 flex-col border-r bg-sunken transition-[width] duration-(--duration-base) ease-out max-md:hidden",
-            collapsed ? "w-14" : "w-60",
-          )}
-        >
-          <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
-            {!collapsed && <div className="min-w-0 flex-1 truncate">{brand}</div>}
-            {!collapsed && actions}
-            <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={toggle} className="text-muted-foreground">
-              <PanelLeft />
-            </IconButton>
-          </div>
-          <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">{sidebar}</nav>
-          {footer && !collapsed && <div className="shrink-0 border-t p-2">{footer}</div>}
-        </aside>
+        {!hidden && (
+          <aside
+            className={cn(
+              "flex shrink-0 flex-col border-r bg-sunken transition-[width] duration-(--duration-base) ease-out max-md:hidden",
+              collapsed ? "w-14" : "w-60",
+            )}
+          >
+            <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
+              {!collapsed && <div className="min-w-0 flex-1 truncate">{brand}</div>}
+              {!collapsed && actions}
+              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={toggle} className="text-muted-foreground">
+                <PanelLeft />
+              </IconButton>
+            </div>
+            <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">{sidebar}</nav>
+            {footer && !collapsed && <div className="shrink-0 border-t p-2">{footer}</div>}
+          </aside>
+        )}
       </ShellCtx.Provider>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:hidden">
-          <IconButton label={s().openMenu} onClick={() => setMobileOpen(true)}>
-            <Menu />
-          </IconButton>
-          <div className="min-w-0 flex-1 truncate">{brand}</div>
-          {actions}
-        </div>
+        {mobileBar && (
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:hidden">
+            <IconButton label={s().openMenu} onClick={() => setMobileOpen(true)}>
+              <Menu />
+            </IconButton>
+            <div className="min-w-0 flex-1 truncate">{brand}</div>
+            {actions}
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
 
@@ -117,6 +147,7 @@ export function NavItem({
   label,
   active,
   href,
+  target,
   onClick,
   trailing,
 }: {
@@ -124,7 +155,10 @@ export function NavItem({
   label: string
   active?: boolean
   href?: string
-  onClick?: () => void
+  /** "_blank" for a link that leaves the site (rel="noreferrer" comes with it). */
+  target?: string
+  /** Gets the click, so a link can be routed by the app (preventDefault + navigate) and still open in a new tab. */
+  onClick?: (e: React.MouseEvent<HTMLElement>) => void
   trailing?: React.ReactNode
 }) {
   const { collapsed, closeMobile } = React.useContext(ShellCtx)
@@ -141,12 +175,12 @@ export function NavItem({
       {!collapsed && trailing}
     </>
   )
-  const handle = () => {
-    onClick?.()
+  const handle = (e: React.MouseEvent<HTMLElement>) => {
+    onClick?.(e)
     closeMobile()
   }
   const el = href ? (
-    <a href={href} aria-current={active ? "page" : undefined} onClick={handle} className={cls} aria-label={collapsed ? label : undefined}>
+    <a href={href} target={target} rel={target === "_blank" ? "noreferrer" : undefined} aria-current={active ? "page" : undefined} onClick={handle} className={cls} aria-label={collapsed ? label : undefined}>
       {inner}
     </a>
   ) : (

@@ -30,6 +30,10 @@
       "types": "./dist/kit/src/index.d.ts",
       "default": "./dist/kit/src/index.js"
     },
+    "./kit/shell": {
+      "types": "./dist/kit/src/shell.d.ts",
+      "default": "./dist/kit/src/shell.js"
+    },
     "./kit/config": {
       "types": "./dist/kit/src/config.d.ts",
       "default": "./dist/kit/src/config.js"
