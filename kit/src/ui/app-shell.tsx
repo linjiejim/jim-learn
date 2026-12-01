@@ -18,6 +18,9 @@ import { Tooltip } from "./tooltip.tsx"
  * bar of its own; the drawer can be controlled from outside (`mobileOpen`); NavItem takes `target` and passes
  * the click event, so an item can be a real link that the app routes itself. The root carries
  * data-sidebar="open|collapsed|hidden" and the group/shell class for pages that adapt to the room they get.
+ * `onCollapse` makes the sidebar's own button fold it away instead of to the 56px rail (a page that hides it
+ * with `hidden`), so the two never mean different things side by side. A plain click on any link in the drawer
+ * closes it at once, NavItem or not (a course's own rows), before the next page has loaded.
  *
  * `scroll="document"`: the page scrolls the document instead of an inner box, the sidebar and the phone top bar
  * stay put with position: sticky. On phones that lets the browser's address bar collapse and a tap on the iOS
@@ -38,6 +41,7 @@ export function AppShell({
   mobileBar = true,
   mobileOpen: mobileOpenProp,
   onMobileOpenChange,
+  onCollapse,
   scroll = "inside",
 }: {
   sidebar: React.ReactNode
@@ -54,11 +58,14 @@ export function AppShell({
   /** Control the drawer from outside (a toggle in the page's own bar). */
   mobileOpen?: boolean
   onMobileOpenChange?: (open: boolean) => void
+  /** The sidebar's own button folds it away (the caller sets `hidden`) instead of to the icon rail, which isn't used then. */
+  onCollapse?: () => void
   /** Who scrolls: the document (pages that read like pages) or the main area inside a fixed frame (app-like). */
   scroll?: "document" | "inside"
 }) {
   const doc = scroll === "document"
-  const [collapsed, setCollapsed] = React.useState(() => typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "1")
+  const [railChoice, setCollapsed] = React.useState(() => typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "1")
+  const collapsed = railChoice && !onCollapse
   const [mobileOpenState, setMobileOpenState] = React.useState(false)
   const mobileOpen = mobileOpenProp ?? mobileOpenState
   const onChange = React.useRef(onMobileOpenChange)
@@ -76,6 +83,11 @@ export function AppShell({
     mq.addEventListener("change", on)
     return () => mq.removeEventListener("change", on)
   }, [setMobileOpen])
+  // a link in the drawer (a NavItem, or a course's own router links) closes it at once; a new-tab click leaves it open
+  const closeOnLink = (e: React.MouseEvent<HTMLElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    if ((e.target as Element).closest("a[href]")) setMobileOpen(false)
+  }
   const toggle = () => {
     setCollapsed((c) => {
       localStorage.setItem(KEY, c ? "0" : "1")
@@ -100,7 +112,7 @@ export function AppShell({
             <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
               {!collapsed && <div className="min-w-0 flex-1 truncate">{brand}</div>}
               {!collapsed && actions}
-              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={toggle} className="text-muted-foreground">
+              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={onCollapse ?? toggle} className="text-muted-foreground">
                 <PanelLeft />
               </IconButton>
             </div>
@@ -136,7 +148,9 @@ export function AppShell({
             <DialogPrimitive.Description className="sr-only">{s().openMenu}</DialogPrimitive.Description>
             <div className="flex h-12 shrink-0 items-center px-4">{brand}</div>
             <ShellCtx.Provider value={{ collapsed: false, closeMobile: () => setMobileOpen(false) }}>
-              <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">{sidebar}</nav>
+              <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" onClick={closeOnLink}>
+                {sidebar}
+              </nav>
             </ShellCtx.Provider>
             {footer && <div className="shrink-0 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">{footer}</div>}
           </DialogPrimitive.Content>

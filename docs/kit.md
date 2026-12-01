@@ -41,7 +41,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.1/jim-learn-0.2.1.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.2/jim-learn-0.2.2.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -116,11 +116,12 @@ function pages() {
 | `sidebar` | 换掉侧栏里的课程目录：目录形状不同的课（主线 / 选修、条目种类）放自己的列表 |
 | `brand`、`account` | 换掉品牌按钮里的标志和名字、页脚的账号入口（课程自己的登录） |
 | `onSearch` | 课程有自己的 ⌘K：侧栏的「搜索」调它，kit 的搜索面板不挂 |
-| `wide` | 哪些页面要整个宽度（播放式课程页、整宽的立体视图）：侧栏收起，`openFrom` 宽度以上默认展开，读者的选择记在 `<存储键>:wide-sidebar`；`topBar: false` 去掉手机顶栏。页面在自己的工具栏里放 `<SidebarToggle />`（md 以上收起 / 展开，窄屏打开抽屉），`useShellLayout()` 读状态 |
-| `locale`、`onSwitchLocale` | 语言不在路径里、而在路由的 basename 里的课（Turnery）：链接原样不加 `/en`，切换语言走课程自己的方式（整页跳转） |
+| `wide` | 哪些页面要整个宽度（播放式课程页、整宽的立体视图）：侧栏收起，`openFrom` 宽度以上默认展开，读者的选择记在 `<存储键>:wide-sidebar`；`topBar: false` 去掉手机顶栏。页面在自己的工具栏里放 `<SidebarToggle />`：md 以上侧栏收着时它把侧栏拿回来，侧栏展开时收起按钮在侧栏顶上（这类页面没有 56 宽的图标栏，点了就整个收起），工具栏里不再重复一个；窄屏它打开抽屉。`useShellLayout()` 读状态 |
+| `locale`、`onSwitchLocale` | 语言不在路径里、而在路由的 basename 里的课（Turnery）：传给 kit 的路径不加 `/en`，切换语言走课程自己的方式（整页跳转） |
 | `syncTitle` | 默认每次导航按 seo 改标签页标题；自己管标题的课关掉 |
+| `scrollOnBack` | 后退、前进回到哪：默认 `"top"`，和打开新页面一样回到顶部；`"router"` 交给课程的路由（数据路由的 `<ScrollRestoration>`，Turnery），回到离开时的位置 |
 
-侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。
+侧栏条目都是真链接：能在新标签打开、能按 href 预取，普通点击由路由处理。href 带着路由的 basename（Turnery 英文版的 `/en`），新标签打开的还是同一种语言。手机抽屉里点任何一个链接（包括课程自己 `sidebar` 里的路由链接）都立刻关上抽屉，不等下一页的代码下载完。
 
 **谁在滚动。** 普通页面滚的是整个文档，侧栏和手机顶栏用 sticky 定住：手机浏览器的地址栏能收起，iOS 点状态栏能回到顶部，页内查找和锚点也和普通网页一样。`wide` 的页面是占满窗口的应用式框架，只有主区域在里面滚。被定住的高度（手机上 48px 的顶栏）是 CSS 变量 `--shell-top`：`Page fill` 和正文小标题的锚点都扣掉它。以前（Ohmwork 线上至今）是整页在内层 div 里滚。
 
@@ -136,7 +137,7 @@ function pages() {
 
 **路由：react-router 是宽松的 peer 依赖（`>=7 <9`），只在 `kit/src/router.ts` 一处 import。** Ohmwork、Headroom 用 react-router-dom 7，它本身就是 react-router 7 的转出口，同一份路由上下文；Turnery 用 react-router 8 的数据路由，kit 用到的 `Link`、`Outlet`、`useLocation`、`useNavigate`、`useParams`、`useSearchParams` 两个版本都有、用法一样。另一种做法是把链接组件和当前路径由课程注入，但 kit 的页面还要 `useParams` 和 `Outlet`，全注入一遍很啰嗦，换来的只是不依赖一个各课都已经在用的包。以后哪个版本改了名字，改 `router.ts` 一个文件。CI 另有一个任务把 react-router 换成 8 再跑 kit 的类型检查和测试，其中一条用 `createMemoryRouter` + 懒加载路由挂外壳和课程页。
 
-**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 比 jim-uiux 多了几处向后兼容的改动（`scroll="document"` 让文档滚动、`hidden` 整栏收起、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar` 和 `--shell-top`），`Page fill` 的高度改成扣掉 `--shell-top`，应该回馈给 jim-uiux，下次从 jim-uiux 更新组件时别覆盖掉。
+**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 比 jim-uiux 多了几处向后兼容的改动（`scroll="document"` 让文档滚动、`hidden` 整栏收起、`onCollapse` 让侧栏自己的按钮整栏收起而不是收成图标栏、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar` 和 `--shell-top`），`Page fill` 的高度改成扣掉 `--shell-top`，应该回馈给 jim-uiux，下次从 jim-uiux 更新组件时别覆盖掉。
 
 **颜色含义归课程，形状归 kit。** `Plot` 默认依次发的颜色、`Timing` 默认的信号色由课程在 `defineCourse({ colors })` 里给，kit 只认「一组系列色 + 一个信号色」这个形状，值都是主题的分类色。
 
@@ -176,8 +177,9 @@ Turnery 的学习栏目要换成同一套外壳：去掉顶栏，「工作台」
 - 从 `jim-learn/kit/shell` 拿外壳；`defineCourse` 只给 `site`（不给 `accountBase`，登录照旧用 Turnery 自己懒加载的那套，放进 `account`）。
 - `pages` 放「从这里开始」（`exact`）、案例拆解、工具图鉴、术语表、工作台、桌面版；`sidebar` 放 Turnery 自己的目录（主线 / 选修、条目种类、综合项目），`onSearch` 接它自己的 ⌘K，`brand` 放它的标志。
 - 课程页和拆解页用 `wide`（`openFrom: 1440, topBar: false`），页面工具栏里的目录按钮换成 `<SidebarToggle />`。
+- 路由是带 `<ScrollRestoration>` 的数据路由：`scrollOnBack="router"`，后退时回到离开时的位置，和换外壳以前一样。
 - 语言保持 `t(中, en)` 和路由 basename：`locale` 给当前语言，`onSwitchLocale` 接它的切换；`syncTitle={false}`，标题和分享卡照旧。
-- 主题：不引入 kit 的 `styles.css`（那是课程正文的排版），在 Turnery 的 CSS 里加 `@source "../node_modules/jim-learn/dist/kit/src";`，并补上 kit 外壳用到、Turnery 主题里还没有的 `--z-overlay`、`--z-toast`。
+- 主题：不引入 kit 的 `styles.css`（那是课程正文的排版），在 Turnery 的 CSS 里加 `@source "../node_modules/jim-learn/dist/kit/src";`，并补上 kit 外壳用到、Turnery 主题里还没有的层级 `--z-sticky`（手机顶栏）、`--z-overlay`（抽屉、对话框）。
 
 ## 配音动画管线
 
