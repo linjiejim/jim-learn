@@ -20,6 +20,8 @@
 | `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁 | 是（vitest） |
 | `jim-learn/kit/styles.css` | jim-uiux 主题 + 课程排版（正文、滑块、边缘渐隐、KaTeX 修正），带 `@source` | — |
 
+`Quiz` 的 `hints`（可选，0.2.4 起）：和 `options` 一一对应，学员选了哪个错项，就在「不对，再想想。」后面显示那一项的提示；正确项写 `""`。答对时照旧显示 `explain`。选项组以题干命名，读屏进入选项时会念出题目。
+
 命令（课程根目录下 `npx` 运行，或写进 `scripts`）：
 
 | 命令 | 做什么 |
@@ -41,7 +43,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.3/jim-learn-0.2.3.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.4/jim-learn-0.2.4.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
