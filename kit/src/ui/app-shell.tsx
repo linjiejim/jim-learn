@@ -10,25 +10,44 @@ import { Tooltip } from "./tooltip.tsx"
 
 /*
  * App shell: sidebar 240 (collapsible to 56, remembered, never changed by
- * resizing), main area scrolls on its own. Below md the sidebar becomes a
- * drawer opened from a 48px top bar.
+ * resizing). Below md the sidebar becomes a drawer opened from a 48px top bar;
+ * a plain click on any link in the drawer closes it at once (a NavItem or the
+ * app's own router links), a new-tab click leaves it open.
  *
- * jim-learn/kit additions (backwards compatible, to upstream to jim-uiux): `hidden` folds the sidebar away
- * entirely for a page that needs the full width; `mobileBar={false}` drops the 48px top bar for a page with a
- * bar of its own; the drawer can be controlled from outside (`mobileOpen`); NavItem takes `target` and passes
- * the click event, so an item can be a real link that the app routes itself. The root carries
- * data-sidebar="open|collapsed|hidden" and the group/shell class for pages that adapt to the room they get.
- * `onCollapse` makes the sidebar's own button fold it away instead of to the 56px rail (a page that hides it
- * with `hidden`), so the two never mean different things side by side. A plain click on any link in the drawer
- * closes it at once, NavItem or not (a course's own rows), before the next page has loaded.
+ * Who scrolls (`scroll`):
+ *   inside    (default) an app-like frame: only the main area scrolls.
+ *   document  pages that read like pages: the document scrolls, the sidebar and
+ *             the phone bar stay put (sticky). On phones the address bar can
+ *             fold away and a tap on the iOS status bar goes to the top; find in
+ *             page and #anchors behave like any web page.
+ * Either way --shell-top is the height pinned above the page (the 48px bar on
+ * phones), for `Page fill` and for anchors (scroll-margin-top).
  *
- * `scroll="document"`: the page scrolls the document instead of an inner box, the sidebar and the phone top bar
- * stay put with position: sticky. On phones that lets the browser's address bar collapse and a tap on the iOS
- * status bar go back to the top; scrolling, find-in-page and anchors behave like any web page. "inside" (the
- * jim-uiux default) keeps the app-like frame where only the main area scrolls. Either way --shell-top is the
- * height of what is pinned above the page (the 48px bar on phones), so `Page fill` and anchors can allow for it.
+ * Full-width pages: `hidden` folds the sidebar away entirely at md+ (no 56px
+ * rail; the drawer still works) and `onCollapse` makes the sidebar's own button
+ * do that instead of collapsing to the rail, so the two never mean different
+ * things side by side. `mobileBar={false}` drops the phone bar for a page with
+ * a bar of its own; open the drawer from there with `mobileOpen` /
+ * `onMobileOpenChange`. `actions` puts small icon controls beside the brand.
+ * The root carries data-sidebar="open|collapsed|hidden", data-scroll and the
+ * group/shell class, for pages that adapt to the room they get.
  */
 const KEY = "sidebar:collapsed"
+
+/** A plain left click on a link, not one that opens a new tab or window: the drawer closes for it. */
+export function isPlainLinkClick(e: {
+  button: number
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+  target: EventTarget | null
+}): boolean {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false
+  const target = e.target as { closest?: (selector: string) => unknown } | null
+  return Boolean(target?.closest?.("a[href]"))
+}
+
 const ShellCtx = React.createContext<{ collapsed: boolean; closeMobile: () => void }>({ collapsed: false, closeMobile: () => {} })
 
 export function AppShell({
@@ -83,10 +102,9 @@ export function AppShell({
     mq.addEventListener("change", on)
     return () => mq.removeEventListener("change", on)
   }, [setMobileOpen])
-  // a link in the drawer (a NavItem, or a course's own router links) closes it at once; a new-tab click leaves it open
+  // a link in the drawer (a NavItem, or the app's own router links) closes it at once; a new-tab click leaves it open
   const closeOnLink = (e: React.MouseEvent<HTMLElement>) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    if ((e.target as Element).closest("a[href]")) setMobileOpen(false)
+    if (isPlainLinkClick(e)) setMobileOpen(false)
   }
   const toggle = () => {
     setCollapsed((c) => {

@@ -11,8 +11,8 @@ import { Info } from "./info.tsx"
  *   full         tables that need every pixel, canvases
  * narrow and wide center in the main area (equal space both sides once the
  * window is wider than the page), full fills it. "fill" makes the page exactly
- * the viewport tall so a table scrolls inside and the page doesn't (the viewport
- * below what the app shell pins above it, --shell-top: jim-learn/kit addition).
+ * the viewport tall so a table scrolls inside and the page doesn't (under
+ * AppShell scroll="document": the viewport less --shell-top).
  * The page edge is --space-page (24; data-spacing moves it), 16 on phones.
  * Which layout goes inside: references/patterns/page-layouts.md.
  */
@@ -29,7 +29,8 @@ export function Page({
       className={cn(
         "mx-auto w-full px-(--space-page) pb-10 pt-(--space-page) max-sm:px-4 max-sm:pt-4",
         widths[width],
-        fill && "flex h-[calc(100dvh-var(--shell-top,0px))] min-h-0 flex-col pb-0",
+        // under a shell that scrolls the document there is no box to fill: the viewport below what the shell pins
+        fill && "flex h-full min-h-0 flex-col pb-0 group-data-[scroll=document]/shell:h-[calc(100dvh-var(--shell-top))]",
         className,
       )}
       {...props}
