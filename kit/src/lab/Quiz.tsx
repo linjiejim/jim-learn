@@ -4,40 +4,52 @@ import { cn } from "../lib/utils.ts"
 import { useKitText } from "../course.tsx"
 
 /**
- * A one-question check after a concept. Wrong answers can be retried; the
- * explanation appears once the learner has answered, right or wrong, and the
- * icon plus the words say which it was (colour is never the only signal).
+ * A one-question check after a concept. Wrong answers can be retried: a wrong
+ * pick shows that option's hint (if any), a right one shows the explanation.
+ * The icon plus the words say which it was (colour is never the only signal).
+ * The options keep their order across retries, and the group is named by the
+ * question, so a screen reader announces it on entering the options.
  */
 export function Quiz({
   question,
   options,
   answer,
   explain,
+  hints,
   kicker,
 }: {
   question: React.ReactNode
   options: React.ReactNode[]
   /** Index of the correct option. */
   answer: number
-  /** Why that answer is right. Shown after answering. */
+  /** Why that answer is right. Shown once the learner picks it. */
   explain?: React.ReactNode
+  /**
+   * One nudge per option, in the same order as `options`, shown when that wrong option is picked.
+   * Points at the mistake without giving the answer away. The correct option's entry is left empty.
+   */
+  hints?: React.ReactNode[]
   /** A small line above the question ("先猜一猜": asked before the explanation, not after). */
   kicker?: React.ReactNode
 }) {
   const [picked, setPicked] = React.useState<number | null>(null)
   const name = React.useId()
+  const questionId = `${name}-q`
   const { kit } = useKitText()
   const right = picked === answer
+  const hint = picked != null && !right ? hints?.[picked] : null
   return (
     <div data-quiz className="not-prose my-6 rounded-lg border text-body">
       <div className="flex items-start gap-2 px-4 pt-3">
         <CircleQuestionMark aria-hidden className="mt-0.5 size-4 shrink-0 text-faint-foreground" />
         <div className="min-w-0 flex-1">
           {kicker && <p className="text-caption text-faint-foreground">{kicker}</p>}
-          <p className="font-medium">{question}</p>
+          <p id={questionId} className="font-medium">
+            {question}
+          </p>
         </div>
       </div>
-      <div role="radiogroup" aria-label={kit.quizOptions} className="flex flex-col gap-1.5 px-4 py-3">
+      <div role="radiogroup" aria-labelledby={questionId} className="flex flex-col gap-1.5 px-4 py-3">
         {options.map((opt, i) => {
           const chosen = picked === i
           const showRight = picked != null && i === answer && right
@@ -76,6 +88,7 @@ export function Quiz({
         <div aria-live="polite" className="border-t px-4 py-3 text-small">
           <span className={cn("font-medium", right ? "text-success" : "text-destructive")}>{right ? kit.quizRight : kit.quizWrong}</span>
           {right && explain && <span className="text-muted-foreground"> {explain}</span>}
+          {hint && <span className="text-muted-foreground"> {hint}</span>}
         </div>
       )}
     </div>
