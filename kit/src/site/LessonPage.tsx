@@ -15,7 +15,10 @@ import { Link, useNavigate, useParams } from "../router.ts"
 import { ShareButton } from "./ShareButton.tsx"
 import { TocAside, TocButton, useToc } from "./toc.tsx"
 
-/** What the lesson body looks like while its chunk loads: paragraphs, then a widget card. Appears after 300ms. */
+/**
+ * What the lesson body looks like while its chunk loads: lines of text. Appears after 300ms. No widget card: right
+ * under the title it reads as the lesson's film loading, then vanishes on lessons that have none.
+ */
 function LessonSkeleton() {
   const shown = useDelayedFlag(true)
   const t = useKitText()
@@ -28,7 +31,6 @@ function LessonSkeleton() {
       <Skeleton className="mt-6 h-6 w-40" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-3/4" />
-      <Skeleton className="mt-6 h-72 w-full rounded-lg" />
     </div>
   )
 }
