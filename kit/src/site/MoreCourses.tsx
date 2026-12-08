@@ -23,11 +23,13 @@ export function MoreCourses({ courses = COURSES, className }: { courses?: readon
           const live = c.status === "live"
           const body = (
             <>
-              <div className="flex items-center gap-2">
-                <h3 className={cn("text-heading font-semibold", !live && "text-muted-foreground")}>{c.name}</h3>
-                <span className="text-small text-muted-foreground">{locale === "en" ? c.subtitleEn : c.subtitle}</span>
-                <span className="flex-1" />
-                {live ? <ArrowUpRight aria-hidden className="size-4 text-faint-foreground" /> : <Badge>{t.more.building}</Badge>}
+              <div className="flex items-start gap-2">
+                {/* the subtitle drops under the name as a whole when the card is narrow, never word by word */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                  <h3 className={cn("text-heading font-semibold", !live && "text-muted-foreground")}>{c.name}</h3>
+                  <span className="whitespace-nowrap text-small text-muted-foreground">{locale === "en" ? c.subtitleEn : c.subtitle}</span>
+                </div>
+                {live ? <ArrowUpRight aria-hidden className="mt-1 size-4 shrink-0 text-faint-foreground" /> : <Badge className="shrink-0">{t.more.building}</Badge>}
               </div>
               <p className={cn("mt-1.5 text-small", live ? "text-muted-foreground" : "text-faint-foreground")}>{locale === "en" ? c.summaryEn : c.summary}</p>
             </>
