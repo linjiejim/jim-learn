@@ -17,6 +17,7 @@ export { BrandMark, Shell, SidebarToggle, useShellLayout, type NavPage, type Sea
 export { LessonPage, useMdxComponents } from "./site/LessonPage.tsx"
 export { ChapterPage } from "./site/ChapterPage.tsx"
 export { HomePage, type HomePageProps, type Shortcut } from "./site/HomePage.tsx"
+export { MoreCourses } from "./site/MoreCourses.tsx"
 export { GlossaryPage } from "./site/GlossaryPage.tsx"
 export { NotFoundPage } from "./site/NotFound.tsx"
 export { ShareButton } from "./site/ShareButton.tsx"

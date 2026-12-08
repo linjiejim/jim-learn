@@ -72,6 +72,8 @@ const zh = {
     ],
     reference: "随手查",
   },
+  /** The other courses in the series, at the end of the home page (MoreCourses). */
+  more: { title: "更多课程", building: "建设中" },
   notFound: { title: "没有这个页面", backHome: "回到首页" },
   glossary: {
     title: "术语表",
@@ -209,6 +211,7 @@ const en: KitText = {
     ],
     reference: "Quick reference",
   },
+  more: { title: "More courses", building: "Coming soon" },
   notFound: { title: "No such page", backHome: "Back to home" },
   glossary: {
     title: "Glossary",

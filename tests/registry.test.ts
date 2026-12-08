@@ -61,13 +61,14 @@ describe("README", () => {
 })
 
 describe("course hub", () => {
-  it("lists every course; live ones link to the site, the rest don't link anywhere yet", () => {
+  it("lists every course; live ones show their cover and link to the site, the rest neither", () => {
     const html = renderCourses(COURSES)
     for (const c of COURSES) {
       expect(html).toContain(`>${c.name}</h2>`)
-      expect(html).toContain(`/covers/${c.id}.png`)
-      expect(fs.existsSync(new URL(`../hub/public/covers/${c.id}.png`, import.meta.url))).toBe(true)
-      expect(html.includes(`href="${c.url}"`)).toBe(c.status === "live")
+      const live = c.status === "live"
+      expect(html.includes(`/covers/${c.id}.png`)).toBe(live)
+      if (live) expect(fs.existsSync(new URL(`../hub/public/covers/${c.id}.png`, import.meta.url)), `hub/public/covers/${c.id}.png`).toBe(true)
+      expect(html.includes(`href="${c.url}"`)).toBe(live)
     }
   })
 })

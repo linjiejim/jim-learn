@@ -18,13 +18,17 @@ const host = (url: string) => new URL(url).host
 const ARROW =
   '<svg aria-hidden="true" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>'
 
-/** One card: cover, title with status, what it teaches, one sentence, where it lives. A live course is one big link. */
+/** One card: cover (once live), title with status, what it teaches, one sentence, where it lives. A live course is one big link. */
 export function renderCourse(c: Course): string {
   const status = STATUS[c.status]
   const live = c.status === "live"
+  // A course being built has no share card yet: an empty panel of the same size keeps the grid even.
+  const cover = live
+    ? `<img src="/covers/${escapeHtml(c.id)}.png" alt="" width="1200" height="630" loading="lazy"
+        class="aspect-[1200/630] w-full border-b bg-sunken object-cover" />`
+    : `<div aria-hidden="true" class="aspect-[1200/630] w-full border-b bg-sunken"></div>`
   const body = `
-      <img src="/covers/${escapeHtml(c.id)}.png" alt="" width="1200" height="630" loading="lazy"
-        class="aspect-[1200/630] w-full border-b bg-sunken object-cover${live ? "" : " opacity-60"}" />
+      ${cover}
       <div class="flex flex-1 flex-col gap-1 p-(--space-card)">
         <div class="flex items-center gap-2">
           <h2 class="min-w-0 flex-1 truncate text-heading font-semibold">${escapeHtml(c.name)}</h2>

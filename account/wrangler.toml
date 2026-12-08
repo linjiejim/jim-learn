@@ -37,6 +37,10 @@ origins = ["https://turnery.linjiejim.com"]
 [vars.APPS.headroom]
 name = "Headroom"
 origins = ["https://headroom.linjiejim.com"]
+
+[vars.APPS.descent]
+name = "Descent"
+origins = ["https://descent.linjiejim.com"]
 # <<< registry
 
 [[d1_databases]]

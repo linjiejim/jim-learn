@@ -8,7 +8,8 @@ import "../src/testing/setup.ts"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
-import { ChapterPage, CourseProvider, GlossaryPage, HomePage, LessonPage, NotFoundPage, Shell, type Course } from "../src/index.ts"
+import { ChapterPage, CourseProvider, GlossaryPage, HomePage, LessonPage, LocaleContext, MoreCourses, NotFoundPage, Shell, type Course } from "../src/index.ts"
+import { COURSES, type Course as CourseEntry } from "../../courses.ts"
 import { TooltipProvider } from "../src/ui/index.ts"
 import { checkLesson, renderLesson } from "../src/testing/index.tsx"
 import { BookOpen } from "lucide-react"
@@ -172,6 +173,43 @@ describe("chapter, home and glossary", () => {
     renderAt("/")
     expect(screen.getByText("节课已上线，共 4 节")).toBeTruthy()
     expect(screen.getByRole("link", { name: /开始第一课/ }).getAttribute("href")).toBe("/learn/basics/first")
+  })
+
+  it("ends the home page with the series' other courses: live ones link out, one being built doesn't", () => {
+    const entry = (id: string, status: CourseEntry["status"]): CourseEntry => ({
+      ...COURSES[0]!,
+      id,
+      name: `课-${id}`,
+      status,
+      url: `https://${id}.example`,
+      urlEn: `https://${id}.example/en`,
+    })
+    const courses = [entry("testwork", "live"), entry("live", "live"), entry("soon", "building")]
+    const show = (locale: "zh" | "en") =>
+      render(
+        <CourseProvider course={course}>
+          <LocaleContext.Provider value={locale}>
+            <MoreCourses courses={courses} />
+          </LocaleContext.Provider>
+        </CourseProvider>,
+      )
+    const { unmount } = show("zh")
+    const section = screen.getByRole("heading", { name: "更多课程" }).closest("section")!
+    expect(within(section).queryByText("课-testwork")).toBeNull()
+    expect(within(section).getByRole("link", { name: /课-live/ }).getAttribute("href")).toBe("https://live.example")
+    expect(within(section).getByText("课-soon").closest("a")).toBeNull()
+    expect(within(section).getByText("建设中")).toBeTruthy()
+    unmount()
+
+    show("en")
+    expect(screen.getByRole("heading", { name: "More courses" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: /课-live/ }).getAttribute("href")).toBe("https://live.example/en")
+  })
+
+  it("lists the registry's courses at the end of the home page", () => {
+    renderAt("/")
+    const section = screen.getByRole("heading", { name: "更多课程" }).closest("section")!
+    for (const c of COURSES) expect(within(section).getByText(c.name)).toBeTruthy()
   })
 
   it("finds a term by its Chinese or English name and links the lesson", () => {
