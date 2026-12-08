@@ -7,6 +7,7 @@ import { Progress } from "../ui/progress.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { Link } from "../router.ts"
+import { MoreCourses } from "./MoreCourses.tsx"
 
 /** A card under 随手查: one of the course's reference pages. */
 export interface Shortcut {
@@ -30,7 +31,8 @@ export interface HomePageProps {
 
 /**
  * The home page: the pitch with "start" or "continue", progress or the course's size, a demo widget beside it;
- * then every stage with its chapter cards; then the reference pages. The course brings the words and the demo.
+ * then every stage with its chapter cards; then the reference pages; then the series' other courses (MoreCourses).
+ * The course brings the words and the demo.
  */
 export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }: HomePageProps) {
   const course = useCourse()
@@ -131,6 +133,8 @@ export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }
           </div>
         </Section>
       )}
+
+      <MoreCourses />
     </Page>
   )
 }

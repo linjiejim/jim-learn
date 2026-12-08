@@ -36,6 +36,7 @@ export function validateCourses(courses: readonly Course[]): string[] {
     seen.add(c.id)
     if (!c.name.trim()) problems.push(`${at}: name is empty`)
     if (!c.subtitle.trim() || !c.subtitleEn.trim()) problems.push(`${at}: subtitle and subtitleEn are required`)
+    if (!c.summary.trim() || !c.summaryEn.trim()) problems.push(`${at}: summary and summaryEn are required`)
     if (c.status !== "live" && c.status !== "building") problems.push(`${at}: status must be "live" or "building"`)
     if (!isOrigin(new URL(c.url).origin, ["https:"])) problems.push(`${at}: url must be https`)
     if (c.origins.length === 0) problems.push(`${at}: needs at least one origin`)
@@ -47,6 +48,7 @@ export function validateCourses(courses: readonly Course[]): string[] {
       if (host !== "localhost" && host !== "127.0.0.1") problems.push(`${at}: dev origin ${o} must be a bare localhost or 127.0.0.1 origin`)
     }
     if (!c.origins.includes(new URL(c.url).origin)) problems.push(`${at}: its url's origin should be one of its origins`)
+    if (c.urlEn !== undefined && !c.origins.includes(new URL(c.urlEn).origin)) problems.push(`${at}: its urlEn's origin should be one of its origins`)
   }
   return problems
 }

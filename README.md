@@ -5,8 +5,11 @@ Jim 的交互式课程系列的总入口，也是各门课共用的账号中心 
 ## 课程
 
 - **[Ohmwork](https://ohmwork.linjiejim.com)** · 电子电路：用能动手拨弄的仿真和动画学电子电路，从电压电流到传感器、射频与 PCB。[源代码](https://github.com/linjiejim/ohmwork)
-- **[Turnery](https://turnery.linjiejim.com)** · 工业建模：讲概念、不绑定软件的 3D 工业建模课，每个概念配一个能亲手操作的 3D 场景，真实零件按特征树一步步重建。[源代码](https://github.com/linjiejim/turnery)
-- **Headroom** · 系统设计（建设中）
+- **[Turnery](https://turnery.linjiejim.com/learn)** · 工业建模：讲概念、不绑定软件的 3D 工业建模课，每个概念配一个能亲手操作的 3D 场景，真实零件按特征树一步步重建。[源代码](https://github.com/linjiejim/turnery)
+- **[Headroom](https://headroom.linjiejim.com)** · 系统设计：用能拖、能调、数值真算的小模型，讲排队、缓存、重试、复制、分片。[源代码](https://github.com/linjiejim/headroom)
+- **Descent** · AI 原理（建设中）
+
+每门课的首页底部会列出同系列的其他课（kit 的 `MoreCourses`），内容从 [courses.ts](courses.ts) 来，加一门课只改这一处。
 
 ## 文档
 

@@ -8,8 +8,8 @@
 
 | 入口 | 内容 | 能在 Node 里用 |
 | --- | --- | --- |
-| `jim-learn/kit` | `defineCourse` / `CourseProvider`；外壳 `Shell`；页面 `LessonPage`、`ChapterPage`、`HomePage`、`GlossaryPage`、`NotFoundPage`；`ShareButton`、本页目录（`useToc`、`TocAside`、`TocButton`）、MDX 组件（`Note`、`Tip`、`Warn`、`Figure`、`Quiz`、`TocContext`、`HeadingIdContext`）；进度和账号的 store、`AccountDialog`；`useLocale`、`useLocalePath`、`useCopy`、`useKitText`；以及下面 `config` 的全部 | 否 |
-| `jim-learn/kit/shell` | 只要外壳的课用（Turnery 的学习栏目）：`defineCourse`、`CourseProvider`、`Shell`、`SidebarToggle`、`useShellLayout`、语言 hooks、`NotFoundPage`，不带课程页，也就不需要装 MDX 和 KaTeX | 否 |
+| `jim-learn/kit` | `defineCourse` / `CourseProvider`；外壳 `Shell`；页面 `LessonPage`、`ChapterPage`、`HomePage`、`GlossaryPage`、`NotFoundPage`；同系列的其他课 `MoreCourses`；`ShareButton`、本页目录（`useToc`、`TocAside`、`TocButton`）、MDX 组件（`Note`、`Tip`、`Warn`、`Figure`、`Quiz`、`TocContext`、`HeadingIdContext`）；进度和账号的 store、`AccountDialog`；`useLocale`、`useLocalePath`、`useCopy`、`useKitText`；以及下面 `config` 的全部 | 否 |
+| `jim-learn/kit/shell` | 只要外壳的课用（Turnery 的学习栏目）：`defineCourse`、`CourseProvider`、`Shell`、`SidebarToggle`、`useShellLayout`、语言 hooks、`NotFoundPage`、`MoreCourses`，不带课程页，也就不需要装 MDX 和 KaTeX | 否 |
 | `jim-learn/kit/config` | 不依赖 React 的部分：`defineSite`、`defineCurriculum`、`createSeo`、语言和路径（`withLocale` 等）、kit 的中英文案 `KIT_TEXT`、`glossaryText` | 是 |
 | `jim-learn/kit/ui` | kit 用到的 jim-uiux 组件，一份（见下文「jim-uiux 组件」） | 否 |
 | `jim-learn/kit/lib` | `cn`、外观切换、组件自己的文案（`configureStrings`）、分类色 `catVar`、横向滚动的边缘渐隐、延迟出现的加载标记 | 否 |
@@ -43,7 +43,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.5/jim-learn-0.2.5.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.6/jim-learn-0.2.6.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -105,7 +105,7 @@ function pages() {
 </Route>
 ```
 
-课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。`HomePage` 也是薄包装：标题、一段话、旁边的演示实验、随手查的卡片。
+课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。`HomePage` 也是薄包装：标题、一段话、旁边的演示实验、随手查的卡片。最底下是 `MoreCourses`：从课程登记表列出同系列的其他课，跳过自己（按 `site.accountApp`），上线的链到课程首页（英文页用 `urlEn`），建设中的只列不链。自己写课程首页的课（Turnery）从 `jim-learn/kit/shell` 拿它放进自己的页面。
 
 **外壳的选项。** Ohmwork、Headroom 只用前两项，其余是给形状不同的课（Turnery 的学习栏目）留的，默认行为不变：
 
