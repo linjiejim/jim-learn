@@ -8,16 +8,17 @@
 
 | 入口 | 内容 | 能在 Node 里用 |
 | --- | --- | --- |
-| `jim-learn/kit` | `defineCourse` / `CourseProvider`；外壳 `Shell`；页面 `LessonPage`、`ChapterPage`、`HomePage`、`GlossaryPage`、`NotFoundPage`；同系列的其他课 `MoreCourses`；`ShareButton`、本页目录（`useToc`、`TocAside`、`TocButton`）、MDX 组件（`Note`、`Tip`、`Warn`、`Figure`、`Quiz`、`TocContext`、`HeadingIdContext`）；进度和账号的 store、`AccountDialog`；`useLocale`、`useLocalePath`、`useCopy`、`useKitText`；以及下面 `config` 的全部 | 否 |
-| `jim-learn/kit/shell` | 只要外壳的课用（Turnery 的学习栏目）：`defineCourse`、`CourseProvider`、`Shell`、`SidebarToggle`、`useShellLayout`、语言 hooks、`NotFoundPage`、`MoreCourses`，不带课程页，也就不需要装 MDX 和 KaTeX | 否 |
+| `jim-learn/kit` | `defineCourse` / `CourseProvider`；外壳 `Shell`；页面 `LessonPage`、`ChapterPage`、`HomePage`、`GlossaryPage`、`NotFoundPage`；章节页的卡片 `LessonCards`、`LessonCard`、`useChapterArt`；同系列的其他课 `MoreCourses`；`ShareButton`、本页目录（`useToc`、`TocAside`、`TocButton`）、MDX 组件（`Note`、`Tip`、`Warn`、`Figure`、`Quiz`、`TocContext`、`HeadingIdContext`）；进度和账号的 store、`AccountDialog`；`useLocale`、`useLocalePath`、`useCopy`、`useKitText`；以及下面 `config` 的全部 | 否 |
+| `jim-learn/kit/shell` | 只要外壳的课用（Turnery 的学习栏目）：`defineCourse`、`CourseProvider`、`Shell`、`SidebarToggle`、`useShellLayout`、语言 hooks、`NotFoundPage`、`MoreCourses`、章节页的卡片（`LessonCards`、`LessonCard`、`useChapterArt`），不带课程页，也就不需要装 MDX 和 KaTeX | 否 |
 | `jim-learn/kit/config` | 不依赖 React 的部分：`defineSite`、`defineCurriculum`、`createSeo`、语言和路径（`withLocale` 等）、kit 的中英文案 `KIT_TEXT`、`glossaryText` | 是 |
 | `jim-learn/kit/ui` | kit 用到的 jim-uiux 组件，一份（见下文「jim-uiux 组件」） | 否 |
 | `jim-learn/kit/lib` | `cn`、外观切换、组件自己的文案（`configureStrings`）、分类色 `catVar`、横向滚动的边缘渐隐、延迟出现的加载标记 | 否 |
 | `jim-learn/kit/lab` | 实验工具包：`Lab` 外框（手机上控件停靠在底部）、`Plot`、`Timing`、`Tex`、`Quiz`、动画钟和 hooks、`format`（含 `formatCount` / `formatBytes` / `formatDuration`）、通用数学、控件 | 否 |
 | `jim-learn/kit/films` | 配音动画：`FilmPlayer`、画面工具（`Scene`、`T`、`Draw`、`enter`、`glide`…）、开发用的帧表 `FilmSheet` | 否 |
+| `jim-learn/kit/art` | 章节页示意图的画图零件：纸、字行、方框、线、箭头、坐标轴、按公式画的曲线……（见下文「示意图」）。单独一个入口，只跟着图一起加载 | 否 |
 | `jim-learn/kit/vite` | Vite 插件 `sitePages`：每页一份 HTML、404、sitemap，没写完的课 `noindex` | 是 |
 | `jim-learn/kit/og` | 分享图：`drawCards`（每页一张模板卡）、`drawSiteImages`（首页卡和主屏图标） | 是 |
-| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁 | 是（vitest） |
+| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁 | 是（vitest） |
 | `jim-learn/kit/styles.css` | jim-uiux 主题 + 课程排版（正文、滑块、边缘渐隐、KaTeX 修正），带 `@source` | — |
 
 `Quiz` 的 `hints`（可选，0.2.4 起）：和 `options` 一一对应，学员选了哪个错项，就在「不对，再想想。」后面显示那一项的提示；正确项写 `""`。答对时照旧显示 `explain`。选项组以题干命名，读屏进入选项时会念出题目。
@@ -26,7 +27,7 @@
 
 | 命令 | 做什么 |
 | --- | --- |
-| `jim-learn-audit [--url …] [--prefix 章/] [--width 1280,390]` | 版面检查：每节已写的课，桌面和手机宽度各一遍，查文字重叠、出界、卡片溢出、NaN、整页横向滚动。要开着开发服务器 |
+| `jim-learn-audit [--url …] [--prefix 章/] [--width 1280,390]` | 版面检查：每节已写的课，桌面和手机宽度各一遍，查文字重叠、出界、卡片溢出、NaN、整页横向滚动；再看每个章节页，示意图有没有画出画布、字有没有叠在一起。要开着开发服务器 |
 | `jim-learn-og cards [--all]` | 画每页的分享卡到 `public/og/`，只画改过的；不用开发服务器 |
 | `jim-learn-og site [--url …]` | 首页分享卡 `public/og.png` 和 `apple-touch-icon.png`，要开着开发服务器 |
 | `jim-learn-films build <片目录>…` | 配音动画：合成人声、放音效、混音、响度自检，写 `audio.mp3` 和 `timing.json` |
@@ -43,7 +44,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.6/jim-learn-0.2.6.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.7/jim-learn-0.2.7.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -78,6 +79,7 @@ export const course = defineCourse({
   site: SITE, curriculum, seo, text: TEXT, glossary: GLOSSARY,
   content: import.meta.glob("/src/content/*/*.mdx"),       // 中文 <课>.mdx，英文在旁边 <课>.en.mdx
   films: import.meta.glob("/src/films/*/*/Film.tsx"),
+  art: import.meta.glob("/src/art/*.tsx"),                  // 章节页的示意图，一章一个文件
   accountBase: import.meta.env.VITE_ACCOUNT_BASE,           // 没配就是纯本地
   preview: import.meta.env.DEV,                             // 没发布的语言只在开发环境看得到
   colors: { series: SERIES_COLORS, signal: DEFAULT_SIGNAL }, // src/lab/colors.ts
@@ -135,6 +137,43 @@ function pages() {
 
 **7. 构建和测试。** `vite.config.ts` 用 `sitePages(seo, { root: import.meta.dirname })`，`test.setupFiles` 写 `["jim-learn/kit/testing/setup"]`，并让 jim-learn 也经过 Vite：`test.server.deps.inline: ["jim-learn"]`（测试文件自己 import `react-router` 时，否则 Node 和 Vite 各解析出一份 react-router，外壳读不到测试里的 `MemoryRouter`）。课程冒烟测试用 `renderLesson` + `checkLesson`，分享卡用 `staleOgCards`。设计守卫和对比度检查仍是 jim-uiux 的文件，留在课程里，`design-guard.config.json` 的 `themeFiles` 指向 `node_modules/jim-learn/dist/kit/styles/theme.css`。
 
+## 示意图
+
+章节页一行一张横向卡片：左边是这节课的图，右边是序号、标题、简介、难度和时长，各占一半；放不下时图在上、字在下。看的是卡片自己的宽度，不是窗口宽度，所以侧栏开着也对。
+
+**放哪。** `src/art/<章>.tsx`，默认导出 `{ <课>: 图 }`，图是 320 × 180 画布里的 SVG 内容，不用自己写 `<svg>`。课程自己的零件放 `src/art/parts/`（子目录不会被当成章）。
+
+```tsx
+import { Axes, Curve, type ChapterArt } from "jim-learn/kit/art"
+import { trace } from "@/lab/colors"
+
+export default {
+  "ohms-law": (
+    <>
+      <Axes x={56} y={24} w={216} h={124} />
+      <Curve x={56} y={24} w={216} h={124} f={(v) => v} color={trace.current} />
+    </>
+  ),
+} satisfies ChapterArt
+```
+
+**什么时候加载。** 打开哪一章才取哪一章的图，不进首屏；`jim-learn/kit/vite` 给章节页的 HTML 加了预加载，直接打开链接也只等一轮。图到之前画布是空的但占着位置，版面不跳。
+
+**没有图的时候。** 课还没写、图还没画、文件没取到：画布上是一张虚线纸，中间是这一章的图标。整章都没有图文件时，卡片只有文字，不留空画布。
+
+**画法。** 所有课一起守，换一门课看还是同一套图：
+
+- 一张图只说这节课的那一个想法。先读正文再画。画概念，不画界面截图，也不画装饰图标。
+- 底子全是灰，只有一个颜色在讲话，用这个颜色在课里的含义（各课 `src/lab/colors.ts`）。讲颜色本身、或者正文就靠两种颜色对比的课除外。
+- 线宽三档 `STROKE`：底线、边框、刻度 `thin`，连线和箭头 `join`，这节课的主角 `subject`。灰分四档 `tone`：`ink`、`mid`、`soft`、`faint`。圆角跟着零件走。别在图里另定一套。
+- 四边留 16。字不小于 11，尽量不写字；要写就写符号、数字和单位，双语的课跟着语言走。
+- 图里的事实要对：曲线用 `Curve` 按公式画，数字、比例、符号、极性和正文对得上。
+- 颜色只用主题变量。纸用 `fill-popover`，反白用 `fill-background`，别写色值，也别写 `dark:`。
+
+**检查。** 测试里 `expect(await checkArt(course)).toEqual([])`：每节写好的课都有图、没有多余的、没有 NaN、字不太小、英文页没有中文。字叠字、画出画布要真浏览器才看得出来，`jim-learn-audit` 会报。
+
+**自己写章节页的课（Turnery）。** 从 `jim-learn/kit/shell` 拿 `LessonCards`、`LessonCard`：序号的位置 `mark` 可以放种类图标，下面那行 `meta` 随便放。`defineCourse({ site, art })` 给了图，就用 `useChapterArt(章, 图标)` 按 `<课>` 取；`checkArt` 用 `lessons` 传要有图的地址，语言不归 kit 切换的课再传 `locales`。
+
 ## 几个取舍和理由
 
 **路由：react-router 是宽松的 peer 依赖（`>=7 <9`），只在 `kit/src/router.ts` 一处 import。** Ohmwork、Headroom 用 react-router-dom 7，它本身就是 react-router 7 的转出口，同一份路由上下文；Turnery 用 react-router 8 的数据路由，kit 用到的 `Link`、`Outlet`、`useLocation`、`useNavigate`、`useParams`、`useSearchParams` 两个版本都有、用法一样。另一种做法是把链接组件和当前路径由课程注入，但 kit 的页面还要 `useParams` 和 `Outlet`，全注入一遍很啰嗦，换来的只是不依赖一个各课都已经在用的包。以后哪个版本改了名字，改 `router.ts` 一个文件。CI 另有一个任务把 react-router 换成 8 再跑 kit 的类型检查和测试，其中一条用 `createMemoryRouter` + 懒加载路由挂外壳和课程页。
@@ -161,6 +200,7 @@ function pages() {
 | 仿真和理论：`sim`、`random`、`queueing`、电路专用数学（二极管、并联电阻） | 各课 `src/lab/` | 同上。kit 的 `math` 只留通用的（插值、对数刻度、RK4、分贝、E 系列取整，后者给滑块的 `snap` 用） |
 | 颜色的含义（电压橙、请求蓝……） | 各课 `src/lab/colors.ts` | 含义是课程的；形状由 kit 约定 |
 | 正文、交互组件、每课的配音动画 | `src/content`、`src/widgets`、`src/films/<章>/<课>` | 课程内容 |
+| 每课的示意图，和按题材长出来的零件（电路符号、队列、等轴测线稿） | 各课 `src/art/` | 图是课程内容；几门课都用得上的零件（纸、线、箭头、坐标轴、曲线）在 `jim-learn/kit/art` |
 | 课程目录的数据、术语表的词条、首页的话和演示实验 | 各课 | 内容；kit 只管怎么列、怎么查、怎么排版 |
 | 课程专属页面：工具箱、符号速查、速查、拆板子 | 各课 | 只有一门课有 |
 | Turnery 的播放式课程页、工作台、目录模型（主线 / 选修、条目种类） | Turnery | 只有一门课有，结构和另两门不同 |

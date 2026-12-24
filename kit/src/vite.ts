@@ -29,10 +29,11 @@ export interface BundleItem {
 }
 
 /**
- * The scripts a lesson page needs beyond the shell, by page path ("/learn/basics/ohms-law"): the lesson's text
- * (src/content/<chapter>/<slug>.mdx) and its film (src/films/<chapter>/<slug>/Film.tsx), with every chunk they
- * import statically, minus what the shell loads anyway. The shell only asks for them once its own script has
- * run, so without a hint a deep link loads in two rounds and shows the lesson skeleton in between.
+ * The scripts a page needs beyond the shell, by its path. A lesson ("/learn/basics/ohms-law"): its text
+ * (src/content/<chapter>/<slug>.mdx) and its film (src/films/<chapter>/<slug>/Film.tsx). A chapter
+ * ("/learn/basics"): the drawings on its cards (src/art/<chapter>.tsx). Each with every chunk it imports
+ * statically, minus what the shell loads anyway. The shell only asks for them once its own script has run, so
+ * without a hint a deep link loads in two rounds and shows the skeleton, or empty canvases, in between.
  */
 export function pagePreloads(bundle: Record<string, BundleItem>, root: string): Map<string, string[]> {
   const chunks = Object.values(bundle).filter((c) => c.type === "chunk")
@@ -45,9 +46,12 @@ export function pagePreloads(bundle: Record<string, BundleItem>, root: string): 
   const shell = new Set<string>()
   for (const c of chunks) if (c.isEntry) walk(c.fileName, shell)
   const posixRoot = root.split(path.sep).join("/")
-  const sources: [prefix: string, suffix: string][] = [
-    [`${posixRoot}/src/content/`, ".mdx"],
-    [`${posixRoot}/src/films/`, "/Film.tsx"],
+  // <chapter>/<slug> only: an English text (<slug>.en.mdx) or a file deeper down is not a page of its own
+  const lesson = /^[^/.]+\/[^/.]+$/
+  const sources: [prefix: string, suffix: string, page: RegExp][] = [
+    [`${posixRoot}/src/content/`, ".mdx", lesson],
+    [`${posixRoot}/src/films/`, "/Film.tsx", lesson],
+    [`${posixRoot}/src/art/`, ".tsx", /^[^/]+$/],
   ]
   const out = new Map<string, string[]>()
   for (const c of chunks) {
@@ -56,8 +60,7 @@ export function pagePreloads(bundle: Record<string, BundleItem>, root: string): 
     const source = sources.find(([prefix, suffix]) => id.startsWith(prefix) && id.endsWith(suffix))
     if (!source) continue
     const key = id.slice(source[0].length, -source[1].length)
-    // <chapter>/<slug> only: an English text (<slug>.en.mdx) or a file deeper down is not a page of its own
-    if (!/^[^/.]+\/[^/.]+$/.test(key)) continue
+    if (!source[2].test(key)) continue
     const files = new Set<string>()
     walk(c.fileName, files)
     const page = `/learn/${key}`
@@ -72,7 +75,7 @@ export function pagePreloads(bundle: Record<string, BundleItem>, root: string): 
  * through to 404.html. /learn/basics/ohms-law → learn/basics/ohms-law.html, which GitHub Pages serves without
  * the extension and ahead of a same-named directory; <path>/index.html as well, so the same URL with a trailing
  * slash also answers 200. Plus 404.html and sitemap.xml. A lesson page also asks for its own text and film up
- * front (pagePreloads), so it doesn't wait for the shell before fetching them.
+ * front, a chapter page for its drawings (pagePreloads), so they don't wait for the shell before fetching them.
  */
 export function sitePages(seo: Seo, { root, isDraft }: SitePagesOptions): Plugin {
   const draft = isDraft ?? ((p: string) => isDraftPage(root, p))

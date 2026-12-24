@@ -5,13 +5,13 @@
  * two-row footer, English works under /en with Chinese standing in for missing words.
  */
 import "../src/testing/setup.ts"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { ChapterPage, CourseProvider, GlossaryPage, HomePage, LessonPage, LocaleContext, MoreCourses, NotFoundPage, Shell, type Course } from "../src/index.ts"
 import { COURSES, type Course as CourseEntry } from "../../courses.ts"
 import { TooltipProvider } from "../src/ui/index.ts"
-import { checkLesson, renderLesson } from "../src/testing/index.tsx"
+import { checkArt, checkLesson, renderLesson } from "../src/testing/index.tsx"
 import { BookOpen } from "lucide-react"
 import { SITE, makeCourse } from "./fixture.tsx"
 
@@ -153,6 +153,39 @@ describe("chapter, home and glossary", () => {
     expect(second.textContent).toContain("编写中")
   })
 
+  it("draws each lesson on its card, in order; an unwritten one gets the chapter's icon on a blank sheet", async () => {
+    renderAt("/learn/basics")
+    const cards = () => within(screen.getByRole("main").querySelector("ol")!).getAllByRole("link")
+    expect(cards().map((c) => c.getAttribute("href"))).toEqual(["/learn/basics/first", "/learn/basics/second"])
+    // the canvases are there from the start, empty, so nothing moves when the drawings come
+    expect(cards().map((c) => c.querySelector("svg[data-art]")?.childElementCount)).toEqual([0, 0])
+    expect(within(cards()[0]).queryByTestId("first-drawing")).toBeNull()
+    expect(await within(cards()[0]).findByTestId("first-drawing")).toBeTruthy()
+    expect(cards()[1].querySelector("svg[data-art] svg.lucide")).toBeTruthy()
+    // a drawing says nothing the card's words don't: screen readers skip it
+    for (const c of cards()) expect(c.querySelector("svg[data-art]")?.getAttribute("aria-hidden")).toBe("true")
+  })
+
+  it("keeps to words when a chapter has no drawings, and to blank sheets when they can't be fetched", async () => {
+    renderAt("/learn/chips")
+    expect(screen.getByRole("main").querySelector("svg[data-art]")).toBeNull()
+    cleanup()
+    course = makeCourse({ art: { "/src/art/basics.tsx": () => Promise.reject(new Error("offline")) } })
+    renderAt("/learn/basics")
+    await vi.waitFor(() => expect(screen.getByRole("main").querySelectorAll("svg[data-art] svg.lucide").length).toBe(2))
+  })
+
+  it("ticks a finished lesson, and keeps the open chapter's count readable on its darker fill", () => {
+    localStorage.setItem("testwork:done", JSON.stringify({ "basics/first": 1 }))
+    course = makeCourse()
+    renderAt("/learn/basics")
+    const first = within(screen.getByRole("main")).getByRole("link", { name: /第一课/ })
+    expect(within(first).getByLabelText("已学完")).toBeTruthy()
+    const count = (name: RegExp) => within(document.querySelector("aside nav") as HTMLElement).getByRole("link", { name }).querySelector(".tabular")!
+    expect(count(/基础/).className).toContain("text-muted-foreground")
+    expect(count(/波/).className).toContain("text-faint-foreground")
+  })
+
   it("lays three reference pages out in one row, two in two", () => {
     const shortcut = (to: string) => ({ to, icon: BookOpen, title: to, text: to })
     const { unmount } = render(
@@ -221,6 +254,27 @@ describe("chapter, home and glossary", () => {
 })
 
 describe("testing helpers", () => {
+  it("finds what is wrong with the drawings", async () => {
+    expect(await checkArt(course)).toEqual(["chips/gates: no drawing (src/art/chips.tsx)"])
+    const word = (text: string, size = 12) => (
+      <text fontSize={size} y={1}>
+        {text}
+      </text>
+    )
+    const art = {
+      "/src/art/basics.tsx": () => Promise.resolve({ default: { first: <></>, gone: word("x") } }),
+      "/src/art/waves.tsx": () => Promise.resolve({ default: { sine: <rect x={Number.NaN} /> } }),
+      "/src/art/chips.tsx": () => Promise.resolve({ default: { gates: word("与门", 9) } }),
+    }
+    expect((await checkArt(makeCourse({ art, published: { en: true } }))).sort()).toEqual([
+      "basics/first: draws nothing",
+      "basics/gone: a drawing for a lesson that isn't there",
+      'chips/gates: "与门" is Chinese on the English page',
+      'chips/gates: "与门" is set at 9, under 11',
+      "waves/sine: NaN or undefined in the SVG",
+    ])
+  })
+
   it("renders a lesson with the course's MDX components and finds what is missing", async () => {
     const load = course.lessonComponent("waves/sine")!
     expect(load.translated).toBe(true)
