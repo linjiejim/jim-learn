@@ -315,7 +315,7 @@ export function useSession(input: SessionInput): Session {
       reply.model = model
       if (usage) {
         reply.usage = usage
-        // a cost is the reader's own bill: the trial has none to show
+        // a cost is the reader's own bill: the trial has none
         const price = access ? undefined : preset.price?.(new Date())
         if (price) reply.cost = costOf(usage, price)
       }

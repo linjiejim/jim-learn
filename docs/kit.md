@@ -45,7 +45,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.3.0/jim-learn-0.3.0.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.3.1/jim-learn-0.3.1.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
