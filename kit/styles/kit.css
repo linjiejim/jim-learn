@@ -9,4 +9,5 @@
  */
 @import "./theme.css";
 @import "./course.css";
+@import "./tutor.css";
 @source "../src";

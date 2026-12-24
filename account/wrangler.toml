@@ -43,6 +43,16 @@ name = "Descent"
 origins = ["https://descent.linjiejim.com"]
 # <<< registry
 
+# 助教的试用额度（src/tutor.ts）：登录的读者每天可以用这里的模型 key 问几次。
+# - TUTOR_KEY 是密钥，不写在这里：npx wrangler secret put TUTOR_KEY。用一把专门建的 OpenRouter key，
+#   在 OpenRouter 后台给它设好花费上限，那个上限就是试用最多花掉的钱。没设 TUTOR_KEY，试用就是关着的。
+# - 下面三项是普通变量，不写就用默认值（OpenRouter、deepseek/deepseek-v4.1-flash、每人每天 10 次）。
+#   要改就取消注释，或者在 Cloudflare 后台改。
+# [vars]
+# TUTOR_BASE_URL = "https://openrouter.ai/api/v1"
+# TUTOR_MODEL = "deepseek/deepseek-v4.1-flash"
+# TUTOR_DAILY = 10
+
 [[d1_databases]]
 binding = "DB"
 database_name = "jim-account"

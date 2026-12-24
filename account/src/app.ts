@@ -1,6 +1,7 @@
 import { ACCOUNT_APP, loadApps, originOf, type App } from "./apps.ts"
 import { DUMMY_PASSWORD_HASH, hashPassword, pkceChallenge, randomHex, randomToken, sha256Hex, verifyPassword } from "./crypto.ts"
 import { continuePage, errorPage, homePage, signInPage, type AuthorizeContext } from "./html.ts"
+import { handleTutor } from "./tutor.ts"
 import {
   toPublicUser,
   type D1DatabaseLike,
@@ -18,7 +19,8 @@ import { MAX_ITEMS, sanitizeDoneMap, sanitizeProgressChanges, validatePassword, 
  *   password is ever typed. A site sends the visitor to GET /authorize; once signed in (or already signed in:
  *   one click on "continue"), the visitor is sent back to the site with a one-time code in the URL fragment.
  * - Site API (/v1, JSON, CORS for registered origins, Bearer token). The site exchanges the code plus its PKCE
- *   verifier for a session of its own app, then reads and writes that app's progress only.
+ *   verifier for a session of its own app, then reads and writes that app's progress only. A signed-in reader
+ *   may also try the courses' tutor on the service's own model key, a few questions a day (tutor.ts).
  *
  * Sites are registered in wrangler.toml [vars.APPS]; see docs/protocol.md.
  */
@@ -29,6 +31,8 @@ const MAX_BODY_BYTES = 16 * 1024
 
 export interface RequestOptions {
   now?: () => number
+  /** The network, for the tutor's call to the model's service (tests pass a stand-in). */
+  fetch?: typeof fetch
 }
 
 interface Ctx {
@@ -37,6 +41,8 @@ interface Ctx {
   db: D1DatabaseLike
   apps: Map<string, App>
   now: number
+  env: Env
+  fetch: typeof fetch
 }
 
 // ---------------------------------------------------------------- responses
@@ -77,6 +83,8 @@ function corsHeaders(c: Ctx): Record<string, string> {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
+    // the tutor's trial says how many questions are left with each answer
+    "Access-Control-Expose-Headers": "X-Tutor-Remaining",
   }
   const origin = c.request.headers.get("Origin")
   if (origin && [...c.apps.values()].some((a) => a.origins.includes(origin))) {
@@ -595,6 +603,17 @@ async function handleApi(c: Ctx, path: string): Promise<Response> {
     return json(await readProgress(c, s.user.id, s.app), 200, cors)
   }
 
+  // ---------- the tutor's trial: a few questions a day on the service's own model key ----------
+  if (path === "/v1/tutor" || path.startsWith("/v1/tutor/")) {
+    const answer = await handleTutor(
+      { request: c.request, db: c.db, now: c.now, env: c.env, fetch: c.fetch, json, rateLimit: (bucket, limit, ttlSec) => checkRateLimit(c, bucket, limit, ttlSec) },
+      s.user.id,
+      path,
+      cors,
+    )
+    if (answer) return answer
+  }
+
   return json({ error: "Not Found" }, 404, cors)
 }
 
@@ -608,6 +627,8 @@ export async function handleRequest(request: Request, env: Env, opts: RequestOpt
     db: env.DB,
     apps: loadApps(env.APPS),
     now: (opts.now ?? Date.now)(),
+    env,
+    fetch: opts.fetch ?? ((input, init) => fetch(input, init)),
   }
   const path = url.pathname.replace(/\/+$/, "") || "/"
   if (path === "/health") return json({ ok: true }, 200, corsHeaders(c))

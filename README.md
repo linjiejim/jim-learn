@@ -18,6 +18,7 @@ Jim 的交互式课程系列的总入口，也是各门课共用的账号中心 
 - [本地联调](docs/local-dev.md)：`npm run dev:account`
 - [各门课保持一致的地方](docs/consistency.md)：三门课对照表和文案参考
 - [kit：各门课共用的底座](docs/kit.md)：外壳、课程页、实验工具包、配音动画、分享卡、版面检查，怎么接、什么不在里面
+- [助教](docs/tutor.md)：课程页右边的 AI 助教，读者自带模型 key，划线提问、笔记、试用额度
 - [课程总入口](docs/hub.md)
 - [分发](docs/distribution.md)：从 GitHub Release 安装，发新版本
 - [部署账号服务](docs/deploy.md)

@@ -8,6 +8,7 @@ import { useMDXComponents } from "@mdx-js/react"
 import { BookOpen, Cpu, Waves } from "lucide-react"
 import { createSeo, defineCourse, defineCurriculum, type CourseOptions, type SiteConfig, type Stage } from "../src/index.ts"
 import { Axes, Curve } from "../src/art/index.ts"
+import type { TutorOptions } from "../src/tutor/types.ts"
 
 export const SITE: SiteConfig = {
   name: "Testwork",
@@ -93,7 +94,7 @@ export const ART: NonNullable<CourseOptions["art"]> = {
     }),
 }
 
-export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; art?: CourseOptions["art"] } = {}) {
+export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; art?: CourseOptions["art"]; tutor?: TutorOptions } = {}) {
   return defineCourse({
     site: opts.published ? { ...SITE, published: opts.published } : SITE,
     curriculum,
@@ -108,6 +109,7 @@ export function makeCourse(opts: { accountBase?: string; published?: SiteConfig[
     art: opts.art ?? ART,
     accountBase: opts.accountBase,
     preview: opts.preview,
+    tutor: opts.tutor,
     text: { zh: { search: { placeholder: "搜索测试课" } } },
     glossary: [
       { term: "电压", en: "Voltage", text: "推动电荷的压力。", textEn: "The push behind charge.", lesson: "basics/first" },

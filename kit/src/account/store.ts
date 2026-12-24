@@ -52,6 +52,10 @@ export interface AccountStore {
   displayName(user: PublicUser): string
   accountCenterUrl(): string
   isSyncEnabled(): boolean
+  /** The account center's address without a trailing slash, "" when there is none: for the kit's own calls to /v1 (the tutor's trial). */
+  base(): string
+  /** This site's session token while signed in, else null. Sent to the account center only. */
+  token(): string | null
   /** Tests point the client at an in-memory account service (pass "" to disable, null to go back). */
   setAccountBaseForTest(url: string | null): void
   /** Tests observe full-page navigations without jsdom trying to perform them. */
@@ -167,6 +171,16 @@ export function createAccountStore(opts: AccountStoreOptions): AccountStore {
     displayName: (user) => user.username || opts.words().learner,
     accountCenterUrl: () => `${base()}/`,
     isSyncEnabled,
+    base,
+    token() {
+      if (!isSyncEnabled()) return null
+      try {
+        // where the client core keeps it (client/src/client.ts storageKeys)
+        return localStorage.getItem(`${opts.storagePrefix}:token`)
+      } catch {
+        return null
+      }
+    },
     setAccountBaseForTest(url) {
       baseOverride = url
     },

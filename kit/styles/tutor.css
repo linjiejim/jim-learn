@@ -1,0 +1,88 @@
+/*
+ * The tutor's answers (kit/src/tutor/Markdown.tsx): the lesson's prose, set for a narrow column. Body size
+ * (14 / 22) instead of reading size, tighter gaps, the same code, tables and formulas. Blocks the page draws
+ * inside an answer (a quiz, a diagram) carry .not-prose like a lesson's widgets and are left alone.
+ */
+.tutor-md {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  overflow-wrap: anywhere;
+}
+.tutor-md > :first-child { margin-top: 0; }
+.tutor-md > :last-child { margin-bottom: 0; }
+.tutor-md p:not(:where(.not-prose *)) { margin: 10px 0; }
+.tutor-md :is(h1, h2, h3, h4):not(:where(.not-prose *)) {
+  margin: 18px 0 8px;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 600;
+}
+.tutor-md strong { font-weight: 600; }
+.tutor-md a:not(:where(.not-prose *)) {
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--duration-fast);
+}
+.tutor-md a:not(:where(.not-prose *)):hover { text-decoration-color: var(--foreground); }
+.tutor-md ul:not(:where(.not-prose *)), .tutor-md ol:not(:where(.not-prose *)) { margin: 10px 0; padding-left: 20px; }
+.tutor-md ul:not(:where(.not-prose *)) { list-style: disc; }
+.tutor-md ol:not(:where(.not-prose *)) { list-style: decimal; }
+.tutor-md li:not(:where(.not-prose *)) { margin: 4px 0; }
+.tutor-md li:not(:where(.not-prose *))::marker { color: var(--faint-foreground); }
+.tutor-md li > p:not(:where(.not-prose *)) { margin: 4px 0; }
+.tutor-md blockquote:not(:where(.not-prose *)) {
+  margin: 12px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--input);
+  color: var(--muted-foreground);
+}
+.tutor-md hr:not(:where(.not-prose *)) { margin: 16px 0; border: 0; border-top: 1px solid var(--border); }
+.tutor-md :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.tutor-code { position: relative; margin: 12px 0; }
+.tutor-code pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: var(--text-small--line-height);
+}
+.tutor-md .table-wrap { margin: 12px 0; overflow-x: auto; }
+.tutor-md .table-wrap table { width: 100%; border-collapse: collapse; font-size: var(--text-small); line-height: var(--text-small--line-height); }
+.tutor-md .table-wrap th {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--sunken);
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tutor-md .table-wrap td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.tutor-md .katex-display { margin: 12px 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; }
+/* a formula KaTeX couldn't read: its source, quietly (never an error in red inside an answer) */
+.tutor-md .katex-error {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+/* a quiz inside an answer: the lesson's own, with the panel's gaps */
+.tutor-md [data-quiz] { margin: 12px 0; }
+
+/*
+ * Notes on the page (kit/src/tutor/Host.tsx paints them through the CSS Custom Highlight API): a soft amber
+ * behind the words, the words themselves untouched; the note being looked at one step deeper. Amber is the
+ * theme's categorical colour for marking, not a second accent.
+ */
+::highlight(tutor-note) { background-color: var(--cat-amber-subtle); }
+::highlight(tutor-note-active) { background-color: color-mix(in oklab, var(--cat-amber) 38%, transparent); }

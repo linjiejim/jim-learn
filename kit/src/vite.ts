@@ -1,6 +1,7 @@
 /*
- * The build side of a course: a Vite plugin that writes one HTML file per page. Node only; a course imports it
- * in vite.config.ts as "jim-learn/kit/vite".
+ * The build side of a course: Vite plugins that write one HTML file per page (sitePages) and hand out each
+ * lesson's source as text (lessonSources, for the tutor). Node only; a course imports them in vite.config.ts as
+ * "jim-learn/kit/vite".
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -113,5 +114,119 @@ export function sitePages(seo: Seo, { root, isDraft }: SitePagesOptions): Plugin
       write("404.html", seo.pageHtml(shell, undefined))
       write("sitemap.xml", seo.sitemapXml(seo.SITE_PAGES.filter((p) => !draft(p.path))))
     },
+  }
+}
+
+/**
+ * A lesson's source as the tutor reads it: the MDX as written, minus the lines that only matter to the
+ * bundler (imports and exports at the top level). Formulas stay TeX, widgets stay tags with their names.
+ */
+export function lessonSourceText(mdx: string): string {
+  const lines = mdx.replace(/\r\n/g, "\n").split("\n")
+  const out: string[] = []
+  let fence: string | null = null
+  let statement = false
+  for (const line of lines) {
+    const mark = line.match(/^ {0,3}(`{3,}|~{3,})/)
+    if (fence) {
+      out.push(line)
+      if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && line.trim() === mark[1]) fence = null
+      continue
+    }
+    if (mark) {
+      fence = mark[1]
+      out.push(line)
+      continue
+    }
+    // an import or export runs until the next blank line (MDX's own rule for ESM blocks)
+    if (statement) {
+      if (line.trim() === "") statement = false
+      continue
+    }
+    if (/^(import|export)\s/.test(line)) {
+      statement = true
+      continue
+    }
+    out.push(line)
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim()
+}
+
+/** The folder the lesson sources are served from, under the site's base. */
+export const LESSON_SOURCE_DIR = "lesson-source"
+
+/**
+ * Each lesson's source as a text file of the site, for the tutor (defineCourse `tutor.sources`):
+ * src/content/<chapter>/<slug>.mdx → <base>lesson-source/<chapter>/<slug>.txt, and <slug>.en.mdx → <slug>.en.txt.
+ * A question about a lesson fetches that one file; nothing of it is in any bundle.
+ *
+ *   // vite.config.ts
+ *   lessonSources({ root: import.meta.dirname })
+ *   // src/course.ts
+ *   tutor: { sources: `${import.meta.env.BASE_URL}lesson-source`, … }
+ *
+ * The dev server reads the lesson on every request, so an edit shows at once. (Importing the .mdx with `?raw`
+ * doesn't do: the MDX plugin compiles every id that ends in .mdx, whatever its query.)
+ */
+export function lessonSources({ root }: { /** The course root (vite.config.ts's import.meta.dirname). */ root: string }): Plugin {
+  const content = path.join(root, "src", "content")
+  let base = "/"
+  return {
+    name: "jim-learn:lesson-sources",
+    configResolved(config) {
+      base = config.base
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? "").split("?")[0]
+        const prefix = `${base}${LESSON_SOURCE_DIR}/`
+        if (!url.startsWith(prefix) || !url.endsWith(".txt")) return next()
+        const key = url.slice(prefix.length, -".txt".length)
+        // <chapter>/<slug> or <chapter>/<slug>.<language>, nothing that could climb out of src/content
+        const file = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*(\.[a-z]{2})?$/.test(key) ? path.join(content, `${key}.mdx`) : null
+        if (!file || !fs.existsSync(file)) {
+          res.statusCode = 404
+          return res.end()
+        }
+        res.setHeader("Content-Type", "text/plain; charset=utf-8")
+        res.setHeader("Cache-Control", "no-store")
+        res.end(lessonSourceText(fs.readFileSync(file, "utf8")))
+      })
+    },
+    generateBundle() {
+      if (!fs.existsSync(content)) return
+      for (const chapter of fs.readdirSync(content, { withFileTypes: true })) {
+        if (!chapter.isDirectory()) continue
+        for (const name of fs.readdirSync(path.join(content, chapter.name))) {
+          if (!name.endsWith(".mdx")) continue
+          const source = lessonSourceText(fs.readFileSync(path.join(content, chapter.name, name), "utf8"))
+          this.emitFile({ type: "asset", fileName: `${LESSON_SOURCE_DIR}/${chapter.name}/${name.slice(0, -".mdx".length)}.txt`, source })
+        }
+      }
+    },
+  }
+}
+
+/**
+ * A content security policy for the built site, as a <meta> (a static host sets no headers). It names where a
+ * page may send requests from script (fetch, XHR, beacons, sockets): the site itself plus `connect`. With the
+ * tutor on, a reader's model key lives in this origin; a script that got into a page could ask the browser to
+ * decrypt it, but with this it has nowhere of its own to send it by a request. It also shuts <object>, <base>
+ * and forms posting elsewhere.
+ *
+ * It is one layer, not a wall: scripts and images aren't restricted (a course's analytics loader is inline,
+ * courses link pictures from each other), and a navigation can't be stopped by any policy. Build only, so the
+ * dev server's own traffic (HMR, a stand-in model on localhost) is never in its way.
+ *
+ *   contentPolicy({ connect: ["https://api.deepseek.com", process.env.VITE_ACCOUNT_BASE] })
+ */
+export function contentPolicy({ connect }: { /** Origins a page may send requests to besides its own; empty entries are skipped. */ connect: (string | undefined | null)[] }): Plugin {
+  const origins = [...new Set(connect.map((o) => (o ?? "").trim().replace(/\/+$/, "")).filter(Boolean))]
+  for (const o of origins) if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o)) throw new Error(`contentPolicy: "${o}" is not an origin (https://host)`)
+  const policy = [`connect-src 'self' ${origins.join(" ")}`.trim(), "object-src 'none'", "base-uri 'self'", "form-action 'self'"].join("; ")
+  return {
+    name: "jim-learn:content-policy",
+    apply: "build",
+    transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: policy }, injectTo: "head-prepend" }],
   }
 }

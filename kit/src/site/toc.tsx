@@ -55,7 +55,8 @@ export function TocAside({ toc }: { toc: TocItem[] }) {
   const t = useKitText()
   if (toc.length <= 1) return null
   return (
-    <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 overflow-y-auto px-4 pt-24 xl:block">
+    // group-data-[tutor=docked]: a panel docked beside the page takes this column's room, and the button form below shows instead
+    <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 overflow-y-auto px-4 pt-24 xl:block group-data-[tutor=docked]/tutor:hidden!">
       <div className="mb-2 text-caption font-medium text-faint-foreground">{t.lesson.contents}</div>
       <TocList items={toc} />
     </aside>
@@ -71,7 +72,7 @@ export function TocButton({ toc, className }: { toc: TocItem[]; className?: stri
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className={cn("-mr-2.5 ml-auto text-muted-foreground xl:hidden", className)}>
+        <Button variant="ghost" size="sm" className={cn("-mr-2.5 ml-auto text-muted-foreground xl:hidden group-data-[tutor=docked]/tutor:inline-flex!", className)}>
           <ListTree />
           {t.lesson.contents}
         </Button>
