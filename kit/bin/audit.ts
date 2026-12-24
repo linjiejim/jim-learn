@@ -35,13 +35,19 @@ try {
     await page.goto(base + "/")
     await page.waitForSelector("main, h1")
     // one page at a time: the dev server may reload the page under us (Vite optimizing a dependency it just met
-    // in a lesson's chunk); then wait for the page to come back and check that one again
-    const each = async <T>(keys: string[], check: (keys: string[]) => Promise<T[]>) => {
+    // in a lesson's chunk); then wait for the page to come back and check that one again. In development, a widget
+    // that redraws without a pause can also hold up the way to the next page: then open that one afresh
+    const each = async <T extends { issues: string[] }>(keys: string[], check: (keys: string[]) => Promise<T[]>) => {
       const results: T[] = []
       for (const key of keys) {
         for (let attempt = 1; ; attempt++) {
           try {
-            results.push(...(await page.evaluate(check, [key])))
+            const found = await page.evaluate(check, [key])
+            if (attempt < 3 && found.some((r) => r.issues.includes("the page never opened"))) {
+              await page.goto(`${base}/learn/${key}`)
+              continue
+            }
+            results.push(...found)
             break
           } catch (e) {
             if (attempt >= 3 || !/context was destroyed|navigation/i.test(String(e))) throw e

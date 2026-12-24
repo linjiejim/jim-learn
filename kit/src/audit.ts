@@ -84,6 +84,10 @@ export async function auditLessons(keys: string[]): Promise<AuditResult[]> {
     // wait for this lesson's page (the previous one's widgets are still in the DOM for a moment), then for its body
     const here = () => location.pathname === path && document.querySelector(`[data-lesson="${key}"]`)
     for (let i = 0; i < 60 && !here(); i++) await sleep(50)
+    if (!here()) {
+      out.push({ key, widgets: 0, draft: false, issues: ["the page never opened"] })
+      continue
+    }
     const draft = () => !!document.querySelector(`[data-lesson="${key}"] [data-draft]`)
     for (let i = 0; i < 60 && !document.querySelector("article.lesson [data-lab]") && !draft(); i++) await sleep(100)
     if (draft()) {
@@ -128,7 +132,7 @@ export async function auditChapters(ids: string[]): Promise<{ id: string; drawin
     for (let i = 0; i < 60 && canvases().some((svg) => !svg.childElementCount); i++) await sleep(50)
     await document.fonts.ready
     const issues = new Set<string>()
-    if (!cards().length) issues.add("no lessons on the page")
+    if (!cards().length) issues.add("the page never opened")
     for (const card of cards()) {
       const svg = card.querySelector<SVGSVGElement>("svg[data-art]")
       if (!svg) continue
