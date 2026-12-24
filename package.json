@@ -78,6 +78,10 @@
       "types": "./dist/kit/src/testing/art.d.ts",
       "default": "./dist/kit/src/testing/art.js"
     },
+    "./kit/testing/chapters": {
+      "types": "./dist/kit/src/testing/chapters.d.ts",
+      "default": "./dist/kit/src/testing/chapters.js"
+    },
     "./kit/testing/setup": {
       "types": "./dist/kit/src/testing/setup.d.ts",
       "default": "./dist/kit/src/testing/setup.js"

@@ -34,18 +34,20 @@ export interface ChapterCardProps {
   onPreload?: () => void
   /** The card itself, for useCoverArt. */
   ref?: React.Ref<HTMLLIElement>
+  /** The card's own id, for a page that is linked to at one stage. */
+  id?: string
 }
 
 /**
  * One chapter on the home page: its drawing, its name and one sentence. Pointed at, or reached with the keyboard, the
  * drawing steps back and the chapter's words drift in front of it. A finger gets the card as it is, and the chapter.
  */
-export function ChapterCard({ to, title, line, kicker, terms, art, done = 0, total = 0, onPreload, ref }: ChapterCardProps) {
+export function ChapterCard({ to, title, line, kicker, terms, art, done = 0, total = 0, onPreload, ref, id }: ChapterCardProps) {
   const t = useKitText()
   const [adrift, setAdrift] = React.useState(false)
   const words = !!terms?.length
   return (
-    <li ref={ref} className="flex">
+    <li ref={ref} id={id} className="flex scroll-mt-20">
       <Link
         to={to}
         onPointerEnter={(e) => {

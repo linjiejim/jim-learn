@@ -1,83 +1,98 @@
 import * as React from "react"
-import type { LucideIcon } from "lucide-react"
 import { ArrowRight } from "lucide-react"
+import { COURSES } from "../../../courses.ts"
+import { cn } from "../lib/utils.ts"
 import { Button } from "../ui/button.tsx"
-import { Page, Section } from "../ui/page.tsx"
-import { Progress } from "../ui/progress.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { Link } from "../router.ts"
 import { ChapterCards } from "./ChapterCard.tsx"
-import { MoreCourses } from "./MoreCourses.tsx"
-
-/** A card under 随手查: one of the course's reference pages. */
-export interface Shortcut {
-  to: string
-  icon: LucideIcon
-  title: string
-  text: string
-}
+import { AppearanceToggle, BrandMark, LanguageSwitch, SidebarToggle } from "./Shell.tsx"
 
 export interface HomePageProps {
-  /** The pitch: one line, then a short paragraph. In the current language (useCopy). */
+  /** One line the page opens with: a question, or what the course does. */
   title: React.ReactNode
+  /** One short line under it, leading into the demo. */
   lead: React.ReactNode
-  /** A live widget beside the pitch. Load it lazily: it brings the lab kit and KaTeX with it. */
-  demo?: React.ReactNode
+  /** Something to do at once, the course's own. Load it lazily: it must not hold up the first line. */
+  demo: React.ReactNode
   /** Height of the space kept for the demo while it loads. */
   demoHeight?: number
-  /** The course's reference pages, as cards at the end. */
-  shortcuts?: Shortcut[]
+  /** What the reader has just seen, in one line, and what the course does with it. The start button sits under it. */
+  point: { title: React.ReactNode; text: React.ReactNode }
+  /** The course's reference pages, at the right of the top bar. The glossary comes last by itself. */
+  links?: { to: string; label: string }[]
 }
 
 /**
- * The home page: the pitch with "start" or "continue", progress or the course's size, a demo widget beside it;
- * then a card per chapter (ChapterCards); then the reference pages; then the series' other courses (MoreCourses).
- * The course brings the words and the demo. One with an opening of its own puts the same parts under it.
+ * The home page every course shares: one line, something to try, the point of it and one button; then a card per
+ * chapter; then the series' other courses in a line. The course brings the words and the thing to try, and mounts it
+ * as a wide page (`<Shell wide>` with `topBar: false` on "/"): the sidebar is folded behind the button at the top left.
  */
-export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }: HomePageProps) {
+export function HomePage({ title, lead, demo, demoHeight = 380, point, links = [] }: HomePageProps) {
   const course = useCourse()
   const progress = course.progress.useProgress()
   const t = useKitText()
-  const { LESSONS, STAGES } = course.curriculum
-  const minutes = LESSONS.reduce((sum, l) => sum + l.lesson.minutes, 0)
+  const { LESSONS } = course.curriculum
+  const hours = Math.round(LESSONS.reduce((sum, l) => sum + l.lesson.minutes, 0) / 60)
   return (
-    <Page width="wide">
-      <div className="grid items-start gap-x-12 gap-y-8 pb-4 pt-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:pt-10">
-        <div>
-          <h1 className="text-display font-semibold sm:text-hero">{title}</h1>
-          <p className="mt-4 max-w-md text-reading text-muted-foreground">{lead}</p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+    <div className="min-h-full">
+      <HomeHeader links={links} />
+      <main className="mx-auto w-full max-w-5xl px-4 sm:px-8">
+        <section className="pt-8 text-center sm:pt-14">
+          <h1 className="text-balance text-display font-semibold sm:text-hero">{title}</h1>
+          <p className="mt-3 text-balance text-reading text-muted-foreground">{lead}</p>
+          <div className="mt-8 sm:mt-12">
+            <React.Suspense fallback={<div style={{ height: demoHeight }}><Skeleton className="size-full rounded-lg" /></div>}>{demo}</React.Suspense>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-xl pt-20 pb-24 text-center sm:pt-28 sm:pb-32">
+          <h2 className="text-balance text-title-lg font-semibold">{point.title}</h2>
+          <p className="mt-3 text-balance text-reading text-muted-foreground">{point.text}</p>
+          <div className="mt-8">
             <StartButton />
           </div>
-          {progress.started ? (
-            <div className="mt-8 max-w-sm">
-              <div className="mb-1.5 flex justify-between text-small text-muted-foreground">
-                <span id="home-progress">{t.home.progress}</span>
-                <span className="tabular">{t.home.progressCount(progress.count, progress.written)}</span>
-              </div>
-              <Progress value={progress.count} max={progress.written} aria-labelledby="home-progress" />
-            </div>
-          ) : (
-            <dl className="mt-8 flex gap-8 text-small text-muted-foreground">
-              {t.home.stats(STAGES.length, LESSONS.length, progress.written, Math.round(minutes / 60)).map(([n, label]) => (
-                <div key={label}>
-                  <dt className="tabular text-title-lg font-semibold text-foreground">{n}</dt>
-                  <dd>{label}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
-        {demo && <React.Suspense fallback={<div style={{ height: demoHeight }}><Skeleton className="size-full rounded-lg" /></div>}>{demo}</React.Suspense>}
-      </div>
+          {progress.started && <p className="tabular mt-3 text-small text-muted-foreground">{t.home.progressCount(progress.count, progress.written)}</p>}
+        </section>
 
-      <ChapterCards className="mt-10" />
+        <section aria-labelledby="contents" className="pb-24">
+          <h2 id="contents" className="text-title font-semibold">
+            {t.home.contents}
+            <span className="tabular ml-2 text-body font-normal text-muted-foreground">{t.home.size(LESSONS.length, progress.written, hours)}</span>
+          </h2>
+          <ChapterCards className="mt-5" />
+        </section>
+      </main>
+      <SeriesLine className="mx-auto w-full max-w-5xl px-4 pb-10 sm:px-8" />
+    </div>
+  )
+}
 
-      <Shortcuts items={shortcuts} />
-
-      <MoreCourses />
-    </Page>
+/** The home page's own top bar, since the shell's is off there: the folded sidebar, the brand, the reference pages. */
+function HomeHeader({ links }: { links: { to: string; label: string }[] }) {
+  const { site } = useCourse()
+  const to = useLocalePath()
+  const t = useKitText()
+  return (
+    <header className="flex h-14 items-center gap-1 px-3 sm:px-5">
+      <SidebarToggle />
+      <span className="ml-1 flex items-center gap-2 text-body font-semibold">
+        <BrandMark className="size-5" />
+        {site.name}
+      </span>
+      <nav className="ml-auto flex items-center gap-1 max-sm:hidden">
+        {[...links, { to: "/glossary", label: t.nav.glossary }].map((l) => (
+          <Link key={l.to} to={to(l.to)} className="rounded-md px-2 py-1 text-body text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground">
+            {l.label}
+          </Link>
+        ))}
+      </nav>
+      <span className="flex items-center gap-1 max-sm:ml-auto">
+        <LanguageSwitch />
+        <AppearanceToggle />
+      </span>
+    </header>
   )
 }
 
@@ -98,25 +113,23 @@ export function StartButton() {
   )
 }
 
-/** 随手查: the course's reference pages. */
-export function Shortcuts({ items }: { items: Shortcut[] }) {
-  const to = useLocalePath()
+/** The series' other courses that are out, in one line. MoreCourses says the same with cards. */
+function SeriesLine({ className }: { className?: string }) {
+  const { site } = useCourse()
+  const locale = useLocale()
   const t = useKitText()
-  if (!items.length) return null
+  const others = COURSES.filter((c) => c.id !== site.accountApp && c.status === "live")
+  if (!others.length) return null
   return (
-    <Section title={t.home.reference}>
-      {/* three reference pages sit in one row (Ohmwork), two in two (Headroom) */}
-      <div className={items.length >= 3 ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
-        {items.map((s) => (
-          <Link key={s.to} to={to(s.to)} className="rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
-            <div className="flex items-center gap-2">
-              <s.icon className="size-5 text-muted-foreground" />
-              <h3 className="text-heading font-semibold">{s.title}</h3>
-            </div>
-            <p className="mt-1.5 text-small text-muted-foreground">{s.text}</p>
-          </Link>
-        ))}
-      </div>
-    </Section>
+    <footer className={cn("flex flex-wrap gap-x-5 gap-y-2 text-small text-muted-foreground", className)}>
+      <span>{t.more.series}</span>
+      {others.map((c) => (
+        <a key={c.id} href={(locale === "en" && c.urlEn) || c.url} className="underline decoration-input underline-offset-4 transition-colors duration-(--duration-fast) hover:text-foreground hover:decoration-foreground">
+          {c.name}
+          {t.more.comma}
+          {locale === "en" ? c.subtitleEn : c.subtitle}
+        </a>
+      ))}
+    </footer>
   )
 }

@@ -345,7 +345,7 @@ function AccountFooterEntry() {
  * the OS. Switching to whatever the OS is showing right now hands the choice back to the OS, so "follow the
  * system" stays reachable without a third state. A stored pick outlives later OS switches.
  */
-function AppearanceToggle() {
+export function AppearanceToggle() {
   const { resolved, setAppearance } = useAppearance()
   const { nav } = useKitText()
   const next = resolved === "dark" ? "light" : "dark"
@@ -386,7 +386,7 @@ function SidebarFooter({ account }: { account: React.ReactNode | undefined }) {
  * The other language, as one quiet text button beside the appearance icon: the same page in English or Chinese.
  * Only once a second language is published (site.published).
  */
-function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
+export function LanguageSwitch({ onSwitch }: { onSwitch?: (locale: Locale) => void }) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const locale = useLocale()

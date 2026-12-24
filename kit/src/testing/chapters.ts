@@ -2,8 +2,8 @@ import type { Curriculum } from "../curriculum.ts"
 import type { Locale } from "../locale.ts"
 
 const HAN = /\p{Script=Han}|[，。：；、！？「」《》（）]/u
-/** How wide a text runs, in Chinese characters: a letter takes a little over half of one. */
-const width = (text: string) => [...text].reduce((sum, c) => sum + (HAN.test(c) ? 1 : 0.55), 0)
+/** How wide a text runs, in Chinese characters: a letter takes about half of one. */
+const width = (text: string) => [...text].reduce((sum, c) => sum + (HAN.test(c) ? 1 : 0.5), 0)
 
 /** Two lines on the home page's card at its narrowest. */
 const LINE = 36

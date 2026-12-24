@@ -19,7 +19,7 @@
 | `jim-learn/kit/tutor` | 助教的面板和它背后的一切（Markdown 和公式、模型客户端、加密存 key），课程按需加载后交给 `defineCourse({ tutor })`，见 [助教](tutor.md) | 否 |
 | `jim-learn/kit/vite` | Vite 插件 `sitePages`：每页一份 HTML、404、sitemap，没写完的课 `noindex`；`lessonSources`（把课文原文写成站点里的文本文件，给助教）、`contentPolicy`（内容安全策略） | 是 |
 | `jim-learn/kit/og` | 分享图：`drawCards`（每页一张模板卡）、`drawSiteImages`（首页卡和主屏图标） | 是 |
-| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁；`jim-learn/kit/testing/art` 单独拿 `checkArt`，不需要 DOM、MDX 和 testing-library | 是（vitest） |
+| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`checkChapters`（章节卡片的字放得下）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁；`jim-learn/kit/testing/art`、`/testing/chapters` 单独拿 `checkArt`、`checkChapters`，不需要 DOM、MDX 和 testing-library | 是（vitest） |
 | `jim-learn/kit/styles.css` | jim-uiux 主题 + 课程排版（正文、滑块、边缘渐隐、KaTeX 修正），带 `@source` | — |
 
 `Quiz` 的 `hints`（可选，0.2.4 起）：和 `options` 一一对应，学员选了哪个错项，就在「不对，再想想。」后面显示那一项的提示；正确项写 `""`。答对时照旧显示 `explain`。选项组以题干命名，读屏进入选项时会念出题目。
@@ -108,7 +108,7 @@ function pages() {
 </Route>
 ```
 
-课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。`HomePage` 也是薄包装：标题、一段话、旁边的演示实验、随手查的卡片。最底下是 `MoreCourses`：从课程登记表列出同系列的其他课，跳过自己（按 `site.accountApp`），上线的链到课程首页（英文页用 `urlEn`），建设中的只列不链。自己写课程首页的课（Turnery）从 `jim-learn/kit/shell` 拿它放进自己的页面。
+课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。首页见下文「首页」。最底下一行是同系列的其他课，从课程登记表来，跳过自己（按 `site.accountApp`），只列上线的（英文页用 `urlEn`）。自己写课程首页的课（Turnery）从 `jim-learn/kit/shell` 拿 `MoreCourses`，同样的内容，排成卡片，建设中的也列。
 
 **外壳的选项。** Ohmwork、Headroom 只用前两项，其余是给形状不同的课（Turnery 的学习栏目）留的，默认行为不变：
 
@@ -140,7 +140,25 @@ function pages() {
 
 ## 首页
 
-首页分两截。上半截是每门课自己的：一个问题、一个能马上动手的东西、一个「开始第一课」的按钮，说清这门课教什么，别放介绍文字。下半截几门课一样：每章一张卡片（`ChapterCards`），再往下是随手查（`Shortcuts`）和同系列的课（`MoreCourses`）。按钮用 `StartButton`，学过以后它自己变成「继续：…」。不想自己写上半截，就用 `HomePage`，标题、一段话、旁边放一个实验。
+几门课的首页是同一个骨架（`HomePage`），从上到下：一句话，一个马上能动手的东西，一句点题和「开始第一课」的按钮，每章一张卡片，最后一行同系列的课。课程只交自己的部分：
+
+```tsx
+const Opening = React.lazy(() => import("@/site/Opening"))
+
+export const HomePage = () => (
+  <CourseHome
+    title="把难看的界面，一步步改好"
+    lead="左右两张卡片，字一个没改。"
+    demo={<Opening />}
+    point={{ title: "这门课教的，就是中间那一段", text: "先动哪一样，为什么是它，动多少才够。" }}
+    links={[{ to: "/tools", label: "工具箱" }]}
+  />
+)
+```
+
+首页是宽页，侧栏收在左上角的按钮后面：`<Shell wide={(path) => (path === "/" ? { topBar: false } : false)} />`。
+
+**能动手的东西。** 每门课自己写，只讲一件事：一个问题，点一下就看到答案，答案正好是这门课要教的。只留一两个按钮，不放说明文字和一排读数，数字要是真算的。懒加载，用 `demoHeight` 占住位置，别让版面跳。
 
 **章节卡片。** 一张图、章节名、一句话，不列课名：左边目录和章节页都有。所有阶段连着排，阶段名是标题上面的一行小字。进度学过才出现。鼠标移上去或者键盘选中时，图变淡，这一章的关键词浮出来慢慢飘，每次换位置；开了「减少动态效果」只淡入不飘。手机上没有悬浮，左图右字，点了就进。
 
@@ -150,7 +168,7 @@ function pages() {
 - `terms`：四到七个词，学完这章会认得的。每个不超过 9 个字宽。前两个显示得大一点，放最要紧的。别拿课的 `keywords` 来用，那是给搜索的，混着英文同义词。英文写在 `curriculum.en.ts` 里，没写的话英文页不飘。
 - `cover`：拿哪节课的示意图当封面，不写就是第一节。挑一眼认得出这章讲什么的。
 
-图等卡片快滚到眼前才取，不进首屏。测试里 `expect(checkChapters(curriculum)).toEqual([])`，上面几条写错会报；有英文版的课传 `{ locales: ["zh", "en"] }`。目录不归 kit 管的课（Turnery）从 `jim-learn/kit/shell` 拿 `ChapterGrid`、`ChapterCard`、`useCoverArt` 自己拼。
+图等卡片快滚到眼前才取，不进首屏。测试里 `expect(checkChapters(curriculum)).toEqual([])`，上面几条写错会报；有英文版的课传 `{ locales: ["zh", "en"] }`。目录不归 kit 管的课（Turnery）从 `jim-learn/kit/shell` 拿 `ChapterGrid`、`ChapterCard`、`useCoverArt` 自己拼，`checkChapters` 从 `jim-learn/kit/testing/chapters` 拿。
 
 ## 示意图
 

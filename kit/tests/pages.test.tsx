@@ -12,14 +12,13 @@ import { ChapterPage, CourseProvider, GlossaryPage, HomePage, LessonPage, Locale
 import { COURSES, type Course as CourseEntry } from "../../courses.ts"
 import { TooltipProvider } from "../src/ui/index.ts"
 import { checkArt, checkLesson, renderLesson } from "../src/testing/index.tsx"
-import { BookOpen } from "lucide-react"
 import { SITE, makeCourse } from "./fixture.tsx"
 
 let course: Course
 
 function pages() {
   return [
-    <Route key="home" index element={<HomePage title="标题" lead="一段话。" />} />,
+    <Route key="home" index element={<HomePage title="标题" lead="一句话。" demo={<button type="button">试一下</button>} point={{ title: "点题", text: "课程拿它做什么。" }} links={[{ to: "/tools", label: "工具箱" }]} />} />,
     <Route key="chapter" path="learn/:chapterId" element={<ChapterPage />} />,
     <Route key="lesson" path="learn/:chapterId/:lessonSlug" element={<LessonPage />} />,
     <Route key="glossary" path="glossary" element={<GlossaryPage />} />,
@@ -186,29 +185,32 @@ describe("chapter, home and glossary", () => {
     expect(count(/波/).className).toContain("text-faint-foreground")
   })
 
-  it("lays three reference pages out in one row, two in two", () => {
-    const shortcut = (to: string) => ({ to, icon: BookOpen, title: to, text: to })
-    const { unmount } = render(
-      <TooltipProvider>
-        <CourseProvider course={course}>
-          <MemoryRouter>
-            <HomePage title="t" lead="l" shortcuts={[shortcut("/a"), shortcut("/b"), shortcut("/c")]} />
-          </MemoryRouter>
-        </CourseProvider>
-      </TooltipProvider>,
-    )
-    expect(screen.getByRole("link", { name: /\/c/ }).parentElement?.className).toContain("sm:grid-cols-3")
-    unmount()
-    renderAt("/")
-  })
-
   it("counts what is out on the home page, and starts at the first lesson", () => {
     renderAt("/")
-    expect(screen.getByText("节课已上线，共 4 节")).toBeTruthy()
+    expect(screen.getByText("已上线 3 节，共 4 节")).toBeTruthy()
     expect(screen.getByRole("link", { name: /开始第一课/ }).getAttribute("href")).toBe("/learn/basics/first")
   })
 
-  it("ends the home page with the series' other courses: live ones link out, one being built doesn't", () => {
+  it("opens the home page with something to try, and leads on to every chapter and the reference pages", () => {
+    renderAt("/")
+    const main = screen.getByRole("main")
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("标题")
+    expect(within(main).getAllByRole("button")[0]!.textContent).toBe("试一下")
+    const to = (name: RegExp) => screen.getAllByRole("link", { name }).map((a) => a.getAttribute("href"))
+    expect(to(/工具箱/)).toContain("/tools")
+    expect(to(/术语表/)).toContain("/glossary")
+    for (const c of course.curriculum.CHAPTERS) expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toContain(`/learn/${c.id}`)
+  })
+
+  it("goes on with the next lesson once one is done", () => {
+    localStorage.setItem("testwork:done", JSON.stringify({ "basics/first": 1 }))
+    course = makeCourse()
+    renderAt("/")
+    expect(screen.getByRole("link", { name: /继续学习/ }).getAttribute("href")).not.toBe("/learn/basics/first")
+    expect(screen.getByText("学完 1 / 3 节")).toBeTruthy()
+  })
+
+  it("lists the series' other courses as cards: live ones link out, one being built doesn't", () => {
     const entry = (id: string, status: CourseEntry["status"]): CourseEntry => ({
       ...COURSES[0]!,
       id,
@@ -239,10 +241,10 @@ describe("chapter, home and glossary", () => {
     expect(screen.getByRole("link", { name: /课-live/ }).getAttribute("href")).toBe("https://live.example/en")
   })
 
-  it("lists the registry's courses at the end of the home page", () => {
+  it("ends the home page with the live courses of the series in one line", () => {
     renderAt("/")
-    const section = screen.getByRole("heading", { name: "更多课程" }).closest("section")!
-    for (const c of COURSES) expect(within(section).getByText(c.name)).toBeTruthy()
+    const line = screen.getByText("同系列的课").closest("footer")!
+    expect(within(line).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(COURSES.filter((c) => c.status === "live").map((c) => c.url))
   })
 
   it("finds a term by its Chinese or English name and links the lesson", () => {
