@@ -165,12 +165,12 @@ export default {
 
 - 一张图只说这节课的那一个想法。先读正文再画。画概念，不画界面截图，也不画装饰图标。
 - 底子全是灰，只有一个颜色在讲话，用这个颜色在课里的含义（各课 `src/lab/colors.ts`）。讲颜色本身、或者正文就靠两种颜色对比的课除外。
-- 线宽三档 `STROKE`：底线、边框、刻度 `thin`，连线和箭头 `join`，这节课的主角 `subject`。灰分四档 `tone`：`ink`、`mid`、`soft`、`faint`。圆角跟着零件走。别在图里另定一套。
+- 线宽三档 `STROKE`：底线、边框、刻度 `thin`，连线和箭头 `join`，这节课的主角 `subject`。灰分四档 `tone`：`ink`、`mid`、`soft`、`faint`，课程自己的零件要用数值就引 `STRENGTH`。圆角跟着零件走。别在图里另定一套。
 - 四边留 16。字不小于 11，尽量不写字；要写就写符号、数字和单位，双语的课跟着语言走。
 - 图里的事实要对：曲线用 `Curve` 按公式画，数字、比例、符号、极性和正文对得上。
 - 颜色只用主题变量。纸用 `fill-popover`，反白用 `fill-background`，别写色值，也别写 `dark:`。
 
-**检查。** 测试里 `expect(await checkArt(course)).toEqual([])`：每节写好的课都有图、没有多余的、没有 NaN、字不太小、英文页没有中文。字叠字、画出画布要真浏览器才看得出来，`jim-learn-audit` 会报。
+**检查。** 测试里 `expect(await checkArt(course)).toEqual([])`：每节写好的课都有图、没有多余的、没有 NaN、字不太小、英文页没有中文。字叠字、画出画布要真浏览器才看得出来，`jim-learn-audit` 会报；课多的时候按章分开跑（`--prefix <章>/`），可以同时跑两三章。
 
 **自己写章节页的课（Turnery）。** 从 `jim-learn/kit/shell` 拿 `LessonCards`、`LessonCard`：序号的位置 `mark` 可以放种类图标，下面那行 `meta` 随便放。`defineCourse({ site, art })` 给了图，就用 `useChapterArt(章, 图标)` 按 `<课>` 取；`checkArt` 从 `jim-learn/kit/testing/art` 拿，用 `lessons` 传要有图的地址，语言不归 kit 切换的课再传 `locales`。
 
