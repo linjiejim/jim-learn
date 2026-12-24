@@ -5,6 +5,9 @@ dist
 .account.sqlite*
 account/node_modules
 account/.wrangler/
+# a database export holds every reader's account: never in this (public) repository
+account/*.sql
+!account/migrations/*.sql
 account/.dev.vars
 account/.env
 hub/dist

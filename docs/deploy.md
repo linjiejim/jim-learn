@@ -20,7 +20,7 @@
 默认是关着的。要开：
 
 1. 在 OpenRouter 建一把专门给试用用的 key，**在 OpenRouter 后台给它设花费上限**。这个上限就是试用最多花掉的钱，服务端出任何问题都越不过它。
-2. 建表（只有第一次）：`npx wrangler d1 migrations apply jim-account --remote`，会执行 `migrations/0002_tutor.sql`，新增一张 `tutor_usage` 表，不动已有的表。改库前先备份：`npx wrangler d1 export jim-account --remote --output backup-$(date +%F).sql`。
+2. 建表（只有第一次）：`npx wrangler d1 migrations apply jim-account --remote`，会执行 `migrations/0002_tutor.sql`，新增一张 `tutor_usage` 表，不动已有的表。改库前先备份：`npx wrangler d1 export jim-account --remote --output .wrangler/backups/jim-account-$(date +%F).sql`（先 `mkdir -p .wrangler/backups`）。备份里有全部用户的账号和登录会话，只放在 `account/.wrangler/` 下：这个目录不进 git，本仓库是公开的。
 3. 存密钥：`npx wrangler secret put TUTOR_KEY`，粘贴那把 key。密钥不写进 `wrangler.toml`，也不进 git。
 4. 部署：`npx wrangler deploy`。
 5. 课程那边在 `defineCourse` 的 `tutor` 里写 `trial: true`，重新发布。
