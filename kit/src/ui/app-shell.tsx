@@ -29,6 +29,12 @@ import { Tooltip } from "./tooltip.tsx"
  * things side by side. `mobileBar={false}` drops the phone bar for a page with
  * a bar of its own; open the drawer from there with `mobileOpen` /
  * `onMobileOpenChange`. `actions` puts small icon controls beside the brand.
+ *
+ * Making room: `rail` holds the sidebar on its 56px rail while something else
+ * needs the width (a panel docked beside the page in a window under 1440,
+ * patterns/layout.md). It doesn't touch what the user chose: let go, and their
+ * own choice is back. If they unfold the sidebar meanwhile, `onRailExpand` is
+ * called and the caller lets go; the sidebar never fights the hand on it.
  * The root carries data-sidebar="open|collapsed|hidden", data-scroll and the
  * group/shell class, for pages that adapt to the room they get.
  */
@@ -81,13 +87,9 @@ export function AppShell({
   onMobileOpenChange?: (open: boolean) => void
   /** The sidebar's own button folds it away (the caller sets `hidden`) instead of to the icon rail, which isn't used then. */
   onCollapse?: () => void
-  /**
-   * Hold the sidebar folded to its icon rail, whatever the reader last chose: a panel docked beside the page
-   * needs the room (jim-learn's tutor, below 1440). Their own choice comes back when it is let go. Unfolding it
-   * meanwhile is a choice too: it is remembered, and `onRailExpand` tells the caller to let go. Not in jim-uiux
-   * (yet): docs/kit.md.
-   */
+  /** Hold the sidebar on its icon rail, whatever the user last chose (not remembered): a docked panel needs the room. No effect with `onCollapse` or `hidden`. */
   rail?: boolean
+  /** The user unfolded the sidebar while `rail` held it: stop holding (`rail={false}`), the room is theirs. */
   onRailExpand?: () => void
   /** Who scrolls: the document (pages that read like pages) or the main area inside a fixed frame (app-like). */
   scroll?: "document" | "inside"

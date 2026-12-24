@@ -3,6 +3,7 @@ import { MessageCircleQuestionMark } from "lucide-react"
 import { NavItem } from "../ui/app-shell.tsx"
 import { IconButton } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
+import { useSidePanel } from "../ui/side-sheet.tsx"
 import { useCourse } from "../course.tsx"
 import type { Locale } from "../locale.ts"
 import type { TutorDesk } from "./desk.ts"
@@ -19,28 +20,14 @@ import type { TutorDesk } from "./desk.ts"
  *   inside is one more chunk, jim-learn/kit/tutor, fetched when first shown.
  *
  * Docked, the page keeps its full reading width: from 1280 to 1440 the course's sidebar folds to its icon rail
- * to make room (`rail`), and the lesson's contents column gives way to its button form (toc.tsx). jim-uiux
- * floats an inspector over the page below 1440; a tutor is read side by side with the text, so it never covers
- * it where both fit.
+ * to make room (`rail`), and the lesson's contents column gives way to its button form (toc.tsx). Where the
+ * panel docks and when the sidebar gives way is jim-uiux's rule for a panel beside the page (useSidePanel,
+ * ui/side-sheet.tsx; patterns/layout.md there): a tutor is read side by side with the text, so it never
+ * covers it where both fit.
  */
 
-export const DOCK_FROM = 1280
-export const RAIL_BELOW = 1440
+/** The docked column's width, the same as jim-uiux's inspector (the kit doesn't carry its Drawer, which names it). */
 export const DOCK_WIDTH = { min: 360, default: 400, max: 520 } as const
-
-function useMedia(query: string): boolean {
-  const get = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches
-  const [matches, setMatches] = React.useState(get)
-  React.useEffect(() => {
-    if (typeof window.matchMedia !== "function") return
-    const mq = window.matchMedia(query)
-    const on = () => setMatches(mq.matches)
-    on()
-    mq.addEventListener("change", on)
-    return () => mq.removeEventListener("change", on)
-  }, [query])
-  return matches
-}
 
 /** The shortcut as this keyboard writes it. */
 const TUTOR_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘J" : "Ctrl J"
@@ -91,8 +78,7 @@ export function useTutorHost(desk: TutorDesk | null, path: string, locale: Local
     () => null,
   )
   const open = Boolean(state?.open)
-  const wide = useMedia(`(min-width: ${DOCK_FROM}px)`)
-  const roomy = useMedia(`(min-width: ${RAIL_BELOW}px)`)
+  const { wide, docked, rail, onRailExpand } = useSidePanel(open)
 
   const widthKey = `${course.site.storageKey}:tutor-width`
   const [width, setWidth] = React.useState(() => {
@@ -113,11 +99,6 @@ export function useTutorHost(desk: TutorDesk | null, path: string, locale: Local
     },
     [widthKey],
   )
-  const [navPinned, setNavPinned] = React.useState(false)
-  React.useEffect(() => {
-    if (!open) setNavPinned(false)
-  }, [open])
-
   // a docked panel that was open stays open across visits; a sheet never opens by itself
   React.useEffect(() => {
     if (desk && wide && desk.wasOpen() && !desk.getState().open) desk.open()
@@ -151,11 +132,10 @@ export function useTutorHost(desk: TutorDesk | null, path: string, locale: Local
   }, [desk])
 
   if (!desk) return OFF
-  const docked = open && wide
   return {
     docked,
-    rail: docked && !roomy && !navPinned,
-    onRailExpand: () => setNavPinned(true),
+    rail,
+    onRailExpand,
     nav: <NavItem icon={<MessageCircleQuestionMark />} label={name} active={open} onClick={() => desk.toggle()} trailing={<Kbd className="pointer-coarse:hidden">{TUTOR_KEY}</Kbd>} />,
     action: (
       <IconButton label={name} size="icon-sm" className="text-muted-foreground md:hidden" onClick={() => desk.toggle()}>
