@@ -13,7 +13,7 @@ import { catVar } from "../lib/categorical.ts"
 export const INK = "var(--foreground)"
 
 /** Four greys, all of them the text colour let through: how strongly a thing speaks. */
-const STRENGTH = { ink: 0.88, mid: 0.44, soft: 0.2, faint: 0.09 }
+export const STRENGTH = { ink: 0.88, mid: 0.44, soft: 0.2, faint: 0.09 }
 export type Tone = keyof typeof STRENGTH
 
 /** Three line widths: what the drawing stands on, what joins things, and the line the lesson is about. */
