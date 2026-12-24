@@ -70,6 +70,10 @@
       "types": "./dist/kit/src/testing/index.d.ts",
       "default": "./dist/kit/src/testing/index.js"
     },
+    "./kit/testing/art": {
+      "types": "./dist/kit/src/testing/art.d.ts",
+      "default": "./dist/kit/src/testing/art.js"
+    },
     "./kit/testing/setup": {
       "types": "./dist/kit/src/testing/setup.d.ts",
       "default": "./dist/kit/src/testing/setup.js"

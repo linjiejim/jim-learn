@@ -11,8 +11,7 @@ import path from "node:path"
 import type * as React from "react"
 import { MDXProvider } from "@mdx-js/react"
 import { act, fireEvent, render } from "@testing-library/react"
-import { CourseProvider, LocaleContext, type Course } from "../course.tsx"
-import type { Locale } from "../locale.ts"
+import { CourseProvider, type Course } from "../course.tsx"
 import { mdxComponents } from "../mdx.tsx"
 import { MemoryRouter, Route, Routes } from "../router.ts"
 import type { Seo } from "../seo.ts"
@@ -105,51 +104,7 @@ export function checkLesson(container: HTMLElement, { minQuizzes = 1, lastHeadin
   return problems
 }
 
-/**
- * What is wrong with the drawings on the chapter page's cards (src/art/<chapter>.tsx), as a list, empty when all is
- * well: every written lesson has one and there are none left over, each draws something, with no NaN or undefined, its
- * words are large enough to read (11 on the 320 × 180 canvas), and none is Chinese on an English page. Whether words
- * overlap or run off the canvas takes a browser: jim-learn-audit.
- *
- * `lessons`: the keys that need a drawing ("<chapter>/<slug>"), for a course whose catalogue isn't the kit's;
- * `locales`: the languages to draw it in, for one whose language isn't the kit's to switch (Turnery).
- */
-export async function checkArt(
-  course: Course,
-  { lessons = [...course.written], locales = course.published.en ? ["zh", "en"] : ["zh"] }: { lessons?: string[]; locales?: Locale[] } = {},
-): Promise<string[]> {
-  const problems: string[] = []
-  const missing = new Set(lessons)
-  for (const chapterId of course.art.chapters) {
-    const drawings = await course.art.load(chapterId)
-    if (!drawings) problems.push(`${chapterId}: the file doesn't load, or has no default export`)
-    for (const [slug, drawing] of Object.entries(drawings ?? {})) {
-      const key = `${chapterId}/${slug}`
-      if (!missing.delete(key)) problems.push(`${key}: a drawing for a lesson that isn't there`)
-      for (const locale of locales) {
-        const { container, unmount } = render(
-          <CourseProvider course={course}>
-            <LocaleContext.Provider value={locale}>
-              <svg>{drawing}</svg>
-            </LocaleContext.Provider>
-          </CourseProvider>,
-        )
-        const words = [...container.querySelectorAll("text")]
-        if (!container.querySelector("path, rect, circle, ellipse, line, polyline, polygon, text")) problems.push(`${key}: draws nothing`)
-        if (/NaN|undefined/.test(container.innerHTML)) problems.push(`${key}: NaN or undefined in the SVG`)
-        for (const word of words) {
-          const size = Number(word.getAttribute("font-size"))
-          if (size < 11) problems.push(`${key}: "${word.textContent}" is set at ${size}, under 11`)
-          if (locale === "en" && /\p{Script=Han}/u.test(word.textContent ?? "")) problems.push(`${key}: "${word.textContent}" is Chinese on the English page`)
-        }
-        unmount()
-      }
-    }
-  }
-  for (const key of missing) problems.push(`${key}: no drawing (src/art/${key.split("/")[0]}.tsx)`)
-  return [...new Set(problems)]
-}
-
+export { checkArt } from "./art.tsx"
 export { isDraftPage }
 
 /**

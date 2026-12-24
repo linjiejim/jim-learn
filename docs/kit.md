@@ -18,7 +18,7 @@
 | `jim-learn/kit/art` | 章节页示意图的画图零件：纸、字行、方框、线、箭头、坐标轴、按公式画的曲线……（见下文「示意图」）。单独一个入口，只跟着图一起加载 | 否 |
 | `jim-learn/kit/vite` | Vite 插件 `sitePages`：每页一份 HTML、404、sitemap，没写完的课 `noindex` | 是 |
 | `jim-learn/kit/og` | 分享图：`drawCards`（每页一张模板卡）、`drawSiteImages`（首页卡和主屏图标） | 是 |
-| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁 | 是（vitest） |
+| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁；`jim-learn/kit/testing/art` 单独拿 `checkArt`，不需要 DOM、MDX 和 testing-library | 是（vitest） |
 | `jim-learn/kit/styles.css` | jim-uiux 主题 + 课程排版（正文、滑块、边缘渐隐、KaTeX 修正），带 `@source` | — |
 
 `Quiz` 的 `hints`（可选，0.2.4 起）：和 `options` 一一对应，学员选了哪个错项，就在「不对，再想想。」后面显示那一项的提示；正确项写 `""`。答对时照旧显示 `explain`。选项组以题干命名，读屏进入选项时会念出题目。
@@ -172,7 +172,7 @@ export default {
 
 **检查。** 测试里 `expect(await checkArt(course)).toEqual([])`：每节写好的课都有图、没有多余的、没有 NaN、字不太小、英文页没有中文。字叠字、画出画布要真浏览器才看得出来，`jim-learn-audit` 会报。
 
-**自己写章节页的课（Turnery）。** 从 `jim-learn/kit/shell` 拿 `LessonCards`、`LessonCard`：序号的位置 `mark` 可以放种类图标，下面那行 `meta` 随便放。`defineCourse({ site, art })` 给了图，就用 `useChapterArt(章, 图标)` 按 `<课>` 取；`checkArt` 用 `lessons` 传要有图的地址，语言不归 kit 切换的课再传 `locales`。
+**自己写章节页的课（Turnery）。** 从 `jim-learn/kit/shell` 拿 `LessonCards`、`LessonCard`：序号的位置 `mark` 可以放种类图标，下面那行 `meta` 随便放。`defineCourse({ site, art })` 给了图，就用 `useChapterArt(章, 图标)` 按 `<课>` 取；`checkArt` 从 `jim-learn/kit/testing/art` 拿，用 `lessons` 传要有图的地址，语言不归 kit 切换的课再传 `locales`。
 
 ## 几个取舍和理由
 

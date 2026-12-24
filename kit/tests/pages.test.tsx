@@ -255,7 +255,7 @@ describe("chapter, home and glossary", () => {
 
 describe("testing helpers", () => {
   it("finds what is wrong with the drawings", async () => {
-    expect(await checkArt(course)).toEqual(["chips/gates: no drawing (src/art/chips.tsx)"])
+    expect(await checkArt(course)).toEqual(["chips/gates: no drawing (chips.tsx)"])
     const word = (text: string, size = 12) => (
       <text fontSize={size} y={1}>
         {text}
