@@ -15,4 +15,18 @@
 
 改了 `courses.ts` 的课程或地址，要部署一次登记才生效。
 
+## 助教的试用额度
+
+默认是关着的。要开：
+
+1. 在 OpenRouter 建一把专门给试用用的 key，**在 OpenRouter 后台给它设花费上限**。这个上限就是试用最多花掉的钱，服务端出任何问题都越不过它。
+2. 建表（只有第一次）：`npx wrangler d1 migrations apply jim-account --remote`，会执行 `migrations/0002_tutor.sql`，新增一张 `tutor_usage` 表，不动已有的表。改库前先备份：`npx wrangler d1 export jim-account --remote --output backup-$(date +%F).sql`。
+3. 存密钥：`npx wrangler secret put TUTOR_KEY`，粘贴那把 key。密钥不写进 `wrangler.toml`，也不进 git。
+4. 部署：`npx wrangler deploy`。
+5. 课程那边在 `defineCourse` 的 `tutor` 里写 `trial: true`，重新发布。
+
+模型、服务商地址、每人每天的次数有默认值（`deepseek/deepseek-v4.1-flash`、OpenRouter、10 次），要改就在 `wrangler.toml` 的 `[vars]` 里设 `TUTOR_MODEL`、`TUTOR_BASE_URL`、`TUTOR_DAILY`（文件里有注释掉的示例）。
+
+关掉试用：`npx wrangler secret delete TUTOR_KEY`。课程页会回到只让读者填自己的 key。
+
 从零开始（新的 Cloudflare 账号）时，先 `npx wrangler d1 create jim-account` 把返回的 `database_id` 填进 `wrangler.toml`，再执行建表迁移，然后部署；首次部署会自动在 `jimlin.me` 下建好 `account` 的记录和证书。

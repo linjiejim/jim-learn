@@ -15,7 +15,8 @@
 | `jim-learn/kit/lib` | `cn`、外观切换、组件自己的文案（`configureStrings`）、分类色 `catVar`、横向滚动的边缘渐隐、延迟出现的加载标记 | 否 |
 | `jim-learn/kit/lab` | 实验工具包：`Lab` 外框（手机上控件停靠在底部）、`Plot`、`Timing`、`Tex`、`Quiz`、动画钟和 hooks、`format`（含 `formatCount` / `formatBytes` / `formatDuration`）、通用数学、控件 | 否 |
 | `jim-learn/kit/films` | 配音动画：`FilmPlayer`、画面工具（`Scene`、`T`、`Draw`、`enter`、`glide`…）、开发用的帧表 `FilmSheet` | 否 |
-| `jim-learn/kit/vite` | Vite 插件 `sitePages`：每页一份 HTML、404、sitemap，没写完的课 `noindex` | 是 |
+| `jim-learn/kit/tutor` | 助教的面板和它背后的一切（Markdown 和公式、模型客户端、加密存 key），课程按需加载后交给 `defineCourse({ tutor })`，见 [助教](tutor.md) | 否 |
+| `jim-learn/kit/vite` | Vite 插件 `sitePages`：每页一份 HTML、404、sitemap，没写完的课 `noindex`；`lessonSources`（把课文原文写成站点里的文本文件，给助教）、`contentPolicy`（内容安全策略） | 是 |
 | `jim-learn/kit/og` | 分享图：`drawCards`（每页一张模板卡）、`drawSiteImages`（首页卡和主屏图标） | 是 |
 | `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁 | 是（vitest） |
 | `jim-learn/kit/styles.css` | jim-uiux 主题 + 课程排版（正文、滑块、边缘渐隐、KaTeX 修正），带 `@source` | — |
@@ -43,7 +44,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.2.6/jim-learn-0.2.6.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.3.0/jim-learn-0.3.0.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -139,9 +140,11 @@ function pages() {
 
 **路由：react-router 是宽松的 peer 依赖（`>=7 <9`），只在 `kit/src/router.ts` 一处 import。** Ohmwork、Headroom 用 react-router-dom 7，它本身就是 react-router 7 的转出口，同一份路由上下文；Turnery 用 react-router 8 的数据路由，kit 用到的 `Link`、`Outlet`、`useLocation`、`useNavigate`、`useParams`、`useSearchParams` 两个版本都有、用法一样。另一种做法是把链接组件和当前路径由课程注入，但 kit 的页面还要 `useParams` 和 `Outlet`，全注入一遍很啰嗦，换来的只是不依赖一个各课都已经在用的包。以后哪个版本改了名字，改 `router.ts` 一个文件。CI 另有一个任务把 react-router 换成 8 再跑 kit 的类型检查和测试，其中一条用 `createMemoryRouter` + 懒加载路由挂外壳和课程页。
 
-**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 和 `Page` 与 jim-uiux 1.11.0 一模一样，只有 import 路径不同。kit 原来给 AppShell 加的几项（`scroll="document"` 让文档滚动、`hidden` 整栏收起、`onCollapse`、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar` 和 `--shell-top`、`actions`）2026-12-02 已收回 jim-uiux。以后改这两个组件：先在 jim-uiux 改、发版，再原样拷过来，只换 import 路径。
+**jim-uiux 组件：kit 自带一份，并且导出给课程用。** 由课程注入的话，kit 的页面要依赖各课那份组件的 props 和样式，改设计还是要一门一门改，正是要避免的事。自带一份、导出 `jim-learn/kit/ui`，和 kit 同版本的课（Ohmwork、Headroom）删掉自己的 `src/components/ui`，全站只有一份。kit 没有的组件，课程照常用 jim-uiux 的方式拷一份进 `src/components/ui`。Turnery 的那份是更早的版本（例如 AppShell 还没有 `actions`），接入时要么整体升到 kit 的版本，要么只在学习栏目用 kit 的。kit 这份的 `AppShell` 和 `Page` 与 jim-uiux 1.11.0 一模一样，只有 import 路径不同。kit 原来给 AppShell 加的几项（`scroll="document"` 让文档滚动、`hidden` 整栏收起、`onCollapse`、`mobileBar`、外部控制抽屉、`NavItem` 的 `target` 和点击事件、根节点的 `data-sidebar` 和 `--shell-top`、`actions`）2026-12-02 已收回 jim-uiux。以后改这两个组件：先在 jim-uiux 改、发版，再原样拷过来，只换 import 路径。0.3.0 起有三处还没回到 jim-uiux，回去之前改这两个组件要留意：`AppShell` 多了 `rail` / `onRailExpand`（从外面把侧栏按在图标栏上，助教停靠时腾地方用）；新增 `SideSheet`（sm 以上从右边滑出、手机上从底部升起的盖层，jim-uiux 的 Drawer 和 BottomSheet 各管一半，kit 都还没收）；`CopyButton`、`ResizeHandle` 是从 jim-uiux 1.13.0 原样拷来的。
 
 **首屏不带用不上的东西。** 登录客户端核心只在配了账号中心、第一次用到时才加载，没配的课（Turnery 的外壳、本地开发）永远不加载。⌘K 的面板（连同 cmdk）也是单独一块：第一次打开时显示，打开前趁浏览器空闲先取回来，所以第一次按 ⌘K 不用等；自带搜索的课（`onSearch`，Turnery）永远不加载它。0.2.3 量过：首屏 JS（gzip）Ohmwork 197.6 → 191.1 KB，Headroom 180.8 → 175.2 KB，Turnery 学习栏目各页少约 6 KB。往外壳里加东西时照这个做法：不是每页一打开就要用的，放进 `React.lazy` 或动态 `import()`。
+
+**助教是可选的一整块。** 面板、Markdown、公式、模型客户端都在 `jim-learn/kit/tutor`，由课程自己写 `() => import("jim-learn/kit/tutor")` 交进来：外壳里每页都带的只有入口、快捷键和停靠时的版面；停靠栏、选区浮条、高亮是 kit 自己的另一块（`Stage.tsx`），浏览器空闲时才取。外壳不引用 `jim-learn/kit/tutor`，所以没开助教的课不用装它的依赖，开了的课也只在读者第一次打开面板时下载。停靠的宽度规则和 jim-uiux 的 inspector 一样（360–520，默认 400），但 1280 起就停靠、不浮在正文上面：助教是和正文对照着看的。见 [助教](tutor.md)。
 
 **颜色含义归课程，形状归 kit。** `Plot` 默认依次发的颜色、`Timing` 默认的信号色由课程在 `defineCourse({ colors })` 里给，kit 只认「一组系列色 + 一个信号色」这个形状，值都是主题的分类色。
 

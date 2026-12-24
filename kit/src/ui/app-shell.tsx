@@ -61,6 +61,8 @@ export function AppShell({
   mobileOpen: mobileOpenProp,
   onMobileOpenChange,
   onCollapse,
+  rail = false,
+  onRailExpand,
   scroll = "inside",
 }: {
   sidebar: React.ReactNode
@@ -79,12 +81,20 @@ export function AppShell({
   onMobileOpenChange?: (open: boolean) => void
   /** The sidebar's own button folds it away (the caller sets `hidden`) instead of to the icon rail, which isn't used then. */
   onCollapse?: () => void
+  /**
+   * Hold the sidebar folded to its icon rail, whatever the reader last chose: a panel docked beside the page
+   * needs the room (jim-learn's tutor, below 1440). Their own choice comes back when it is let go. Unfolding it
+   * meanwhile calls `onRailExpand`: the caller then lets go. Not in jim-uiux (yet): docs/kit.md.
+   */
+  rail?: boolean
+  onRailExpand?: () => void
   /** Who scrolls: the document (pages that read like pages) or the main area inside a fixed frame (app-like). */
   scroll?: "document" | "inside"
 }) {
   const doc = scroll === "document"
   const [railChoice, setCollapsed] = React.useState(() => typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "1")
-  const collapsed = railChoice && !onCollapse
+  const held = rail && !onCollapse
+  const collapsed = (railChoice && !onCollapse) || held
   const [mobileOpenState, setMobileOpenState] = React.useState(false)
   const mobileOpen = mobileOpenProp ?? mobileOpenState
   const onChange = React.useRef(onMobileOpenChange)
@@ -130,7 +140,7 @@ export function AppShell({
             <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
               {!collapsed && <div className="min-w-0 flex-1 truncate">{brand}</div>}
               {!collapsed && actions}
-              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={onCollapse ?? toggle} className="text-muted-foreground">
+              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={onCollapse ?? (held ? onRailExpand : toggle)} className="text-muted-foreground">
                 <PanelLeft />
               </IconButton>
             </div>

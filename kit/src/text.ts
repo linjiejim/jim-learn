@@ -20,6 +20,8 @@ const zh = {
     toDark: "切换到深色",
     toLight: "切换到浅色",
     signIn: "登录同步进度",
+    /** The tutor's entry in the sidebar. Its other words are in kit/src/tutor/words.ts, fetched with it. */
+    tutor: "助教",
     offline: "离线",
     language: "语言",
     /** Shown once, in Chinese, to a reader on an English page whose browser prefers Chinese. */
@@ -162,6 +164,7 @@ const en: KitText = {
     toDark: "Switch to dark",
     toLight: "Switch to light",
     signIn: "Sign in to sync progress",
+    tutor: "Tutor",
     offline: "Offline",
     language: "Language",
     alsoIn: "This course is also in English",

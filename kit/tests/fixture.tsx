@@ -6,6 +6,7 @@ import type * as React from "react"
 import { useMDXComponents } from "@mdx-js/react"
 import { BookOpen, Cpu, Waves } from "lucide-react"
 import { createSeo, defineCourse, defineCurriculum, type SiteConfig, type Stage } from "../src/index.ts"
+import type { TutorOptions } from "../src/tutor/types.ts"
 
 export const SITE: SiteConfig = {
   name: "Testwork",
@@ -75,7 +76,7 @@ function lesson(title: string): () => Promise<{ default: React.ComponentType }> 
   return () => Promise.resolve({ default: Content })
 }
 
-export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean } = {}) {
+export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; tutor?: TutorOptions } = {}) {
   return defineCourse({
     site: opts.published ? { ...SITE, published: opts.published } : SITE,
     curriculum,
@@ -89,6 +90,7 @@ export function makeCourse(opts: { accountBase?: string; published?: SiteConfig[
     },
     accountBase: opts.accountBase,
     preview: opts.preview,
+    tutor: opts.tutor,
     text: { zh: { search: { placeholder: "搜索测试课" } } },
     glossary: [
       { term: "电压", en: "Voltage", text: "推动电荷的压力。", textEn: "The push behind charge.", lesson: "basics/first" },

@@ -9,6 +9,8 @@ import { createProgressStore, type ProgressStore } from "./progress.ts"
 import type { Seo } from "./seo.ts"
 import { publishedOf, type SiteConfig } from "./site-config.ts"
 import { KIT_TEXT, mergeText, type KitText, type TextOverrides } from "./text.ts"
+import { createTutorDesk, type TutorDesk } from "./tutor/desk.ts"
+import type { TutorOptions } from "./tutor/types.ts"
 
 /*
  * One course, as the kit sees it in the browser: its config, its curriculum, which lessons are written, where
@@ -46,6 +48,12 @@ export interface CourseOptions {
   /** The course's glossary (src/site/glossary-data.ts): <GlossaryPage>, ⌘K terms, the sidebar entry. */
   glossary?: GlossaryEntry[]
   /**
+   * The tutor (助教): a side panel where a reader asks a model about what they are reading, with a model key of
+   * their own. `{ load: () => import("jim-learn/kit/tutor"), subject: { zh: "电子电路" } }`. Left out: no tutor,
+   * and nothing of it is resolved or loaded (docs/tutor.md).
+   */
+  tutor?: TutorOptions
+  /**
    * Show languages that aren't published yet, at their own addresses: import.meta.env.DEV, so English can be
    * written and checked before anyone else sees it. Off (the default), a page under an unpublished language's
    * prefix speaks the default language and is named "no such page", whatever the course's routes do.
@@ -82,6 +90,8 @@ export interface Course {
   text(locale: Locale): KitText
   extraMdx: MDXComponents
   glossary: GlossaryEntry[]
+  /** The tutor's desk (is it open, what is waiting to be asked), or null when the course has none. */
+  tutor: TutorDesk | null
 }
 
 const CONTENT = "/src/content/"
@@ -164,6 +174,7 @@ export function defineCourse(opts: CourseOptions): Course {
     text: (locale) => texts[locale],
     extraMdx: opts.mdx ?? {},
     glossary: opts.glossary ?? [],
+    tutor: opts.tutor ? createTutorDesk(opts.tutor, site.storageKey) : null,
   }
 }
 

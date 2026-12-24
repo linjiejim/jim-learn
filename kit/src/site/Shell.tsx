@@ -11,6 +11,7 @@ import { cn } from "../lib/utils.ts"
 import { watchEdgeFades } from "../lib/edge-fade.ts"
 import { configureStrings, en as stringsEn, s as strings, zh as stringsZh } from "../lib/strings.ts"
 import { AccountDialog } from "../account/AccountDialog.tsx"
+import { useTutorHost } from "../tutor/Host.tsx"
 import { LocaleContext, LocalePathContext, useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { DEFAULT_LOCALE, LANG_TAG, LOCALE_NAME, localeOf, stripLocale, withLocale, type Locale } from "../locale.ts"
 import { Outlet, useHref, useLocation, useNavigate, useNavigationType } from "../router.ts"
@@ -263,7 +264,7 @@ function CurriculumNav() {
   )
 }
 
-function SideNav({ props, onSearch }: { props: ShellProps; onSearch: () => void }) {
+function SideNav({ props, onSearch, tutor }: { props: ShellProps; onSearch: () => void; tutor: React.ReactNode }) {
   const path = stripLocale(useLocation().pathname)
   const routed = useRouted()
   const to = useLocalePath()
@@ -273,6 +274,7 @@ function SideNav({ props, onSearch }: { props: ShellProps; onSearch: () => void 
     <>
       <NavGroup>
         <NavItem icon={<Search />} label={t.nav.search} onClick={onSearch} trailing={<Kbd className="pointer-coarse:hidden">{SEARCH_KEY}</Kbd>} />
+        {tutor}
         {usePages(props).map((p) =>
           p.href !== undefined ? (
             <NavItem key={p.href} icon={<p.icon />} label={p.label} href={p.href} target="_blank" trailing={<ExternalLink className="text-faint-foreground" />} />
@@ -535,21 +537,26 @@ export function Shell(props: ShellProps) {
   React.useEffect(() => {
     void course.account.initAuth()
   }, [course])
+  // the tutor, when the course has one: its sidebar entry, the panel docked beside the page, the bar over a selected passage
+  const tutor = useTutorHost(course.tutor, path, locale)
   const shell = (
     <ShellLayoutContext.Provider value={layout}>
       <AppShell
         brand={<Brand home={props.home || "/"}>{props.brand}</Brand>}
         actions={
           <>
+            {tutor.action}
             <LanguageSwitch onSwitch={props.onSwitchLocale} />
             <AppearanceToggle />
           </>
         }
-        sidebar={<SideNav props={props} onSearch={props.onSearch ?? (() => setOpen(true))} />}
+        sidebar={<SideNav props={props} onSearch={props.onSearch ?? (() => setOpen(true))} tutor={tutor.nav} />}
         footer={<SidebarFooter account={props.account} />}
         hidden={wide && !sidebarOpen}
         // on a wide page the sidebar's own button folds it away, like the page's SidebarToggle (no icon rail there)
         onCollapse={wide ? () => layout.setSidebarOpen(false) : undefined}
+        rail={tutor.rail}
+        onRailExpand={tutor.onRailExpand}
         // pages scroll the document (the phone's address bar folds away, a tap on the iOS status bar goes to the
         // top); a wide page is an app-like frame that fills the window and scrolls inside
         scroll={wide ? "inside" : "document"}
@@ -558,7 +565,7 @@ export function Shell(props: ShellProps) {
         onMobileOpenChange={setDrawer}
       >
         {/* full height, so a page that fills the window (Page fill, a wide page) can size itself to it */}
-        <div ref={content} className="h-full">
+        <div ref={content} className="h-full" {...tutor.pageProps}>
           <Outlet />
         </div>
       </AppShell>
@@ -571,6 +578,6 @@ export function Shell(props: ShellProps) {
     </ShellLayoutContext.Provider>
   )
   return (
-    <LocaleContext.Provider value={locale}>{props.locale ? <LocalePathContext.Provider value={localize}>{shell}</LocalePathContext.Provider> : shell}</LocaleContext.Provider>
+    <LocaleContext.Provider value={locale}>{props.locale ? <LocalePathContext.Provider value={localize}>{tutor.frame(shell)}</LocalePathContext.Provider> : tutor.frame(shell)}</LocaleContext.Provider>
   )
 }

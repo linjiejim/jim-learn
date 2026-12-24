@@ -36,6 +36,15 @@ export interface Env {
   DB: D1DatabaseLike
   /** Site registry, keyed by app id. A JSON object from wrangler.toml [vars.APPS], or a JSON string. */
   APPS?: string | Record<string, AppEntry>
+  /**
+   * The tutor's trial (src/tutor.ts). TUTOR_KEY is a secret (`wrangler secret put TUTOR_KEY`): a model key with
+   * a spending limit set at the provider. Without it the trial is off. The rest are plain vars with defaults:
+   * the provider's address (OpenRouter), the model, and how many questions an account gets a day.
+   */
+  TUTOR_KEY?: string
+  TUTOR_BASE_URL?: string
+  TUTOR_MODEL?: string
+  TUTOR_DAILY?: string | number
 }
 
 export interface UserRow {

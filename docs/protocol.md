@@ -58,6 +58,20 @@ origins = ["https://my-site.linjiejim.com"]
 
 进度的 key：小写字母或数字开头，最多 128 位小写字母、数字、`.` `_` `/` `-`；每门课每人最多 1000 项。
 
+## 助教的试用额度
+
+课程的[助教](tutor.md)平时用读者自己的模型 key，从浏览器直接发给模型服务，不经过这里。没有 key 的读者登录后可以试用：每人每天若干次，问题经这里转给模型。只有设了 `TUTOR_KEY` 才开（[怎么开](deploy.md#助教的试用额度)）。同样带 `Authorization: Bearer <token>`。
+
+| 接口 | 作用 |
+| --- | --- |
+| `GET /v1/tutor` | `{ available, limit, used, remaining, resetAt }`：试用开没开，今天（北京时间）用了几次、还剩几次，什么时候重置 |
+| `POST /v1/tutor/chat/completions` | `{ messages, thinking? }`，格式同 OpenAI 的 chat completions；回答以 `text/event-stream` 流式返回，响应头 `X-Tutor-Remaining` 是剩余次数 |
+
+- 请求里只认 `messages`（最多 40 条、共 6 万字符，最后一条必须是 `user`）和 `thinking: { type: "enabled" }`。用哪个模型、回答最长多少，由服务端定，请求里写了也不算。
+- 计数在问模型之前，一条语句完成，并发也超不过上限；模型没答上（连不上、报错）会把这一次还回去。同一账号一分钟最多 6 次。
+- 拒绝时返回 `{ error: { code, message } }`：`tutor_quota`（429，今天的次数用完了）、`tutor_budget`（429，那把 key 在服务商的花费上限到了，对所有人暂停）、`tutor_busy`（429）、`tutor_off`（503，没开试用）、`tutor_bad_request`（400）、`tutor_too_long`（413）、`tutor_unreachable` / `tutor_failed`（502）。
+- 只记每个账号每天问了几次（`tutor_usage` 表），不存问题和回答。
+
 ## 退出登录
 
 先 `POST /v1/logout`，再整页跳到 `https://account.jimlin.me/logout?app=<app id>&return_to=<回到哪>`，把账号中心也退掉，免得公用电脑上的下一个人点「以 xxx 继续」。

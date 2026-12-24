@@ -14,6 +14,7 @@
  *   PORT=8787
  *   DB_FILE=.account.sqlite                                                    # default: in the current directory
  *   APPS='{"ohmwork":{"name":"Ohmwork","origins":["http://localhost:5273"]}}'   # site registry (JSON)
+ *   TUTOR_KEY=…  TUTOR_BASE_URL=…  TUTOR_MODEL=…  TUTOR_DAILY=10             # the tutor's trial (account/src/tutor.ts); off without TUTOR_KEY
  *
  * Without APPS every course in courses.ts is registered with its dev origins (localhost only).
  */
@@ -40,7 +41,14 @@ function log(message: string) {
 function startService(): Promise<{ stop(): Promise<void> } | false> {
   const dbFile = path.resolve(process.env.DB_FILE || ".account.sqlite")
   const { db: DB, close: closeDb } = createSqliteD1(dbFile)
-  const env: Env = { DB, APPS: process.env.APPS || accountApps(undefined, "devOrigins") }
+  const env: Env = {
+    DB,
+    APPS: process.env.APPS || accountApps(undefined, "devOrigins"),
+    TUTOR_KEY: process.env.TUTOR_KEY,
+    TUTOR_BASE_URL: process.env.TUTOR_BASE_URL,
+    TUTOR_MODEL: process.env.TUTOR_MODEL,
+    TUTOR_DAILY: process.env.TUTOR_DAILY,
+  }
 
   const server = http.createServer(async (req, res) => {
     res.setHeader(MARKER, "dev")
@@ -68,7 +76,9 @@ function startService(): Promise<{ stop(): Promise<void> } | false> {
         if (key.toLowerCase() !== "set-cookie") res.setHeader(key, value)
       })
       if (cookies.length > 0) res.setHeader("Set-Cookie", cookies)
-      res.end(Buffer.from(await response.arrayBuffer()))
+      // written as it arrives: the tutor's trial streams its answer
+      if (response.body) for await (const chunk of response.body) res.write(chunk)
+      res.end()
     } catch (err) {
       console.error("[account]", err)
       res.statusCode = 500
