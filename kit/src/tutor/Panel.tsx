@@ -10,7 +10,6 @@ import { cn } from "../lib/utils.ts"
 import { s as strings } from "../lib/strings.ts"
 import { useCourse, useLocale } from "../course.tsx"
 import { useTutorText } from "./words.ts"
-import { LANG_TAG } from "../locale.ts"
 import { mermaidBlock, quizBlock } from "./blocks.tsx"
 import { MAX_QUOTES, type TutorTab } from "./desk.ts"
 import { Markdown, TutorEnvContext, type TutorEnv } from "./Markdown.tsx"
@@ -61,9 +60,6 @@ function Question({ message }: { message: TutorMessage }) {
 
 function Answer({ message, last, session, opts, onSettings, onSignIn }: { message: TutorMessage; last: boolean; session: Session; opts: SendOptions; onSettings: () => void; onSignIn: () => void }) {
   const t = useTutorText()
-  const locale = useLocale()
-  const tokens = message.usage ? (message.usage.input + message.usage.output).toLocaleString(LANG_TAG[locale]) : null
-  const cost = message.cost === undefined ? null : message.cost < 0.001 ? "0.001" : message.cost.toFixed(3)
   const idle = !session.streaming
   return (
     <div className="flex flex-col gap-2">
@@ -99,6 +95,7 @@ function Answer({ message, last, session, opts, onSettings, onSignIn }: { messag
           {message.error}
         </Callout>
       )}
+      {/* what a turn used and cost stays in its record (message.usage, message.cost); the conversation doesn't show it */}
       {!message.error && (
         <div className="-ml-1.5 flex items-center gap-0.5 text-faint-foreground">
           {message.text && <CopyButton iconOnly value={message.text} className="text-faint-foreground" />}
@@ -107,7 +104,6 @@ function Answer({ message, last, session, opts, onSettings, onSignIn }: { messag
               <RotateCcw />
             </IconButton>
           )}
-          {tokens && <span className="tabular ml-1.5 text-caption">{t.usage(tokens, cost)}</span>}
         </div>
       )}
     </div>

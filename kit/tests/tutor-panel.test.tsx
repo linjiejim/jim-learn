@@ -62,6 +62,9 @@ function renderPanel(fetcher: typeof fetch, page: PageContext = PAGE) {
 
 const withKey = async () => (await TutorStore.open("testwork", shelf)).choose({ preset: "deepseek" }, KEY)
 
+/** The answer has finished arriving: 重试 shows under it. */
+const answered = () => screen.findByRole("button", { name: "重试" })
+
 async function ask(text: string) {
   const input = await screen.findByPlaceholderText("问点什么…")
   fireEvent.change(input, { target: { value: text } })
@@ -131,7 +134,12 @@ describe("asking", () => {
     const strong = await screen.findByText("为什么：")
     expect(strong.tagName).toBe("STRONG")
     await waitFor(() => expect(document.querySelector(".tutor-md .katex")).not.toBeNull())
-    expect(await screen.findByText(/1,234 tokens/)).toBeTruthy()
+    await answered()
+    // what the turn used is kept with it, and its cost at the model's price; neither is shown in the conversation
+    const turn = (await (await TutorStore.open("testwork", shelf)).latest(PAGE.path))?.messages.at(-1)
+    expect(turn?.usage).toEqual({ input: 1200, cached: 1000, output: 34 })
+    expect(turn?.cost).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/tokens|¥/)
     expect(asked).toHaveLength(1)
     expect(asked[0].url).toBe("https://api.deepseek.com/chat/completions")
     expect(asked[0].auth).toBe(`Bearer ${KEY}`)
@@ -180,7 +188,7 @@ $$\text{斜率} = \frac{\Delta I}{\Delta V}$$
 
 而 $I = \dfrac{V}{R}$，所以斜率是 $1/R$。`))
     await ask("为什么？")
-    await screen.findByText(/tokens/)
+    await answered()
     const answer = document.querySelector(".tutor-md")!
     expect(answer.querySelectorAll(".katex-display")).toHaveLength(1)
     expect(answer.querySelectorAll(".katex")).toHaveLength(3)
@@ -280,7 +288,7 @@ $$\text{斜率} = \frac{\Delta I}{\Delta V}$$
     const first = renderPanel(model("第一次的回答"))
     await ask("记住我")
     await screen.findByText("第一次的回答")
-    await screen.findByText(/tokens/)
+    await answered()
     first.unmount()
     renderPanel(model("不该再问"))
     expect(await screen.findByText("第一次的回答")).toBeTruthy()
@@ -407,9 +415,12 @@ describe("the trial", () => {
     // the reader's session, not a model key
     expect(asked[0].auth).toBe(`Bearer ${TOKEN}`)
     expect(await screen.findByText("试用 · 今天还剩 6 次")).toBeTruthy()
-    // no bill of the reader's own to show
-    expect(screen.getByText("1,234 tokens")).toBeTruthy()
-    expect(document.body.textContent).not.toContain("约 ¥")
+    // the trial is no bill of the reader's own: no cost is kept for the turn
+    await answered()
+    const turn = (await (await TutorStore.open("testwork", shelf)).latest(PAGE.path))?.messages.at(-1)
+    expect(turn?.usage?.output).toBe(34)
+    expect(turn?.cost).toBeUndefined()
+    expect(document.body.textContent).not.toMatch(/tokens|¥/)
   })
 
   it("says when today's questions are used up, and points to a key of one's own", async () => {

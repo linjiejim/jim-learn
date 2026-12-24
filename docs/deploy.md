@@ -2,7 +2,7 @@
 
 账号服务部署在 Jim 个人的 Cloudflare 账号，域名 `account.jimlin.me`。不用 `*.workers.dev`：它在中国大陆基本打不开；`linjiejim.com` 的 DNS 在 DNSPod，Worker 挂不上去，所以用 Cloudflare 上的 `jimlin.me`。命令都在 `account/` 下跑（步骤也写在 `account/wrangler.toml` 开头）：
 
-1. 登录个人账号。本机 wrangler 默认登录的是另一个账号，别切换它，给个人账号建一个命名登录并绑到仓库目录（wrangler 4.169 起支持，仍是实验功能）：`npx wrangler auth create personal`（已经建过就不用），再 `npx wrangler auth activate personal <本仓库根目录>`；`npx wrangler whoami` 可核对。不想用实验功能时，改用只授权个人账户的 API token（Workers Scripts、D1、Workers Routes 编辑，jimlin.me 的 Zone 读取），写进 `account/.env` 的 `CLOUDFLARE_API_TOKEN`（已忽略，不进 git，wrangler 会自动读）。
+1. 登录个人账号。本机 wrangler 默认登录的是另一个账号，别切换它，给个人账号建一个命名登录并绑到仓库目录（wrangler 4.169 起支持，仍是实验功能）：`npx wrangler auth create personal`（已经建过就不用），再 `npx wrangler auth activate personal <本仓库根目录>`；`npx wrangler whoami` 可核对，`npx wrangler auth list` 能看到它绑在哪些目录。没绑、或在别的检出（工作树）里跑时，每条命令末尾加 `--profile personal` 也一样。看到「There doesn't seem to be a Worker called "jim-account"」就是用错了账号：答 n，别新建。不想用实验功能时，改用只授权个人账户的 API token（Workers Scripts、D1、Workers Routes 编辑，jimlin.me 的 Zone 读取），写进 `account/.env` 的 `CLOUDFLARE_API_TOKEN`（已忽略，不进 git，wrangler 会自动读）。
 2. 部署：
 
    ```bash
