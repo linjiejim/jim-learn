@@ -180,7 +180,7 @@ function visible(points: Sample[]) {
 export function Curve({ x, y, w, h, f, from = 0, to = 1, steps = 64, color = INK, tone = "ink", width = STROKE.subject, dash, area }: { x: number; y: number; w: number; h: number; f: (t: number) => number; from?: number; to?: number; steps?: number; color?: string; tone?: Tone; width?: number; dash?: boolean; /** Tint what is under it. */ area?: boolean }) {
   const at = (t: number): Sample => [t, f(from + (to - from) * t)]
   const samples = range(steps + 1).map((i) => at(i / steps))
-  const lines = visible(samples.flatMap((p, i) => (i < steps ? [p, ...between(at, p, samples[i + 1])] : [p]))).map((run) => run.map(([t, v]) => [round(x + w * t), round(y + h * (1 - v))]))
+  const lines = visible(samples.flatMap((p, i) => (i + 1 < samples.length ? [p, ...between(at, p, samples[i + 1])] : [p]))).map((run) => run.map(([t, v]) => [round(x + w * t), round(y + h * (1 - v))]))
   const d = lines.map((run) => `M${run.map((p) => p.join(" ")).join("L")}`).join("")
   return (
     <>
