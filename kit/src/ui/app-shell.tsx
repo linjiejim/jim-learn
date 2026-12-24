@@ -84,7 +84,8 @@ export function AppShell({
   /**
    * Hold the sidebar folded to its icon rail, whatever the reader last chose: a panel docked beside the page
    * needs the room (jim-learn's tutor, below 1440). Their own choice comes back when it is let go. Unfolding it
-   * meanwhile calls `onRailExpand`: the caller then lets go. Not in jim-uiux (yet): docs/kit.md.
+   * meanwhile is a choice too: it is remembered, and `onRailExpand` tells the caller to let go. Not in jim-uiux
+   * (yet): docs/kit.md.
    */
   rail?: boolean
   onRailExpand?: () => void
@@ -122,6 +123,12 @@ export function AppShell({
       return !c
     })
   }
+  // unfolding a held sidebar is a choice too: it stays unfolded once the caller lets go
+  const unfoldHeld = () => {
+    localStorage.setItem(KEY, "0")
+    setCollapsed(false)
+    onRailExpand?.()
+  }
   return (
     <div
       className={cn("group/shell flex", doc ? "min-h-dvh" : "h-dvh overflow-hidden", mobileBar ? "[--shell-top:3rem] md:[--shell-top:0px]" : "[--shell-top:0px]")}
@@ -140,7 +147,7 @@ export function AppShell({
             <div className={cn("flex h-12 shrink-0 items-center gap-2 px-3", collapsed && "justify-center px-0")}>
               {!collapsed && <div className="min-w-0 flex-1 truncate">{brand}</div>}
               {!collapsed && actions}
-              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={onCollapse ?? (held ? onRailExpand : toggle)} className="text-muted-foreground">
+              <IconButton label={collapsed ? s().expandSidebar : s().collapseSidebar} size="icon-sm" onClick={onCollapse ?? (held ? unfoldHeld : toggle)} className="text-muted-foreground">
                 <PanelLeft />
               </IconButton>
             </div>

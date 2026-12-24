@@ -3,11 +3,13 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { cn } from "../lib/utils.ts"
+import { useReturnFocus } from "./use-return-focus.ts"
 
 /*
  * A panel that would be docked beside the page on a wide screen, where there is no room for that: from the
  * right edge at sm and up (400 wide, like Drawer sm), from the bottom on phones (like BottomSheet, 92dvh).
- * Modal, with a scrim: tap it, press Esc or use the panel's own close button.
+ * Modal, with a scrim: tap it, press Esc or use the panel's own close button. Closing gives focus back to what
+ * opened it (a sidebar item, the shortcut's last place), though there is no Radix trigger.
  *
  * Not in jim-uiux: its Drawer and BottomSheet (vaul) each cover one of the two, and the kit takes neither yet.
  * This is the small part of both that a docked panel's narrow form needs. It has no header of its own: the
@@ -17,6 +19,7 @@ import { cn } from "../lib/utils.ts"
  * visual viewport instead (--sheet-vh, --sheet-lift), so an input at its bottom stays above the keyboard.
  */
 export function SideSheet({ open, onOpenChange, label, className, children }: { open: boolean; onOpenChange: (open: boolean) => void; label: string; className?: string; children: React.ReactNode }) {
+  const focus = useReturnFocus(open)
   const panel = React.useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = React.useState(false)
   React.useEffect(() => {
@@ -50,6 +53,7 @@ export function SideSheet({ open, onOpenChange, label, className, children }: { 
             e.preventDefault()
             ;(e.currentTarget as HTMLElement).focus({ preventScroll: true })
           }}
+          onCloseAutoFocus={focus.restore}
           tabIndex={-1}
           className={cn(
             "fixed z-(--z-overlay) flex flex-col bg-popover shadow-overlay outline-none",

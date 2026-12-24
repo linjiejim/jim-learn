@@ -115,10 +115,30 @@ describe("a course with a tutor", () => {
     expect(shellRoot().getAttribute("data-sidebar")).toBe("collapsed")
     fireEvent.click(screen.getByRole("button", { name: "展开侧边栏" }))
     expect(shellRoot().getAttribute("data-sidebar")).toBe("open")
-    // their own choice wasn't touched: closing the tutor leaves the sidebar as they keep it
+    // unfolding was their choice: closing the tutor leaves the sidebar as they put it
     act(() => course.tutor!.close())
     expect(shellRoot().getAttribute("data-sidebar")).toBe("open")
-    expect(localStorage.getItem("sidebar:collapsed")).toBeNull()
+    expect(localStorage.getItem("sidebar:collapsed")).toBe("0")
+  })
+
+  it("a reader who keeps the sidebar folded gets it unfolded when they ask for it, and folded back when they didn't", async () => {
+    windowWidth(1300)
+    localStorage.setItem("sidebar:collapsed", "1")
+    const course = makeCourse({ tutor: options })
+    renderShell(course)
+    act(() => course.tutor!.open())
+    await screen.findByTestId("panel")
+    // held or chosen, it looks the same; letting go changes nothing for them
+    expect(shellRoot().getAttribute("data-sidebar")).toBe("collapsed")
+    act(() => course.tutor!.close())
+    expect(shellRoot().getAttribute("data-sidebar")).toBe("collapsed")
+    expect(localStorage.getItem("sidebar:collapsed")).toBe("1")
+    // unfolding while the tutor holds it: one click is enough, and it stays
+    act(() => course.tutor!.open())
+    fireEvent.click(screen.getByRole("button", { name: "展开侧边栏" }))
+    expect(shellRoot().getAttribute("data-sidebar")).toBe("open")
+    act(() => course.tutor!.close())
+    expect(shellRoot().getAttribute("data-sidebar")).toBe("open")
   })
 
   it("shows the panel in a sheet over the page on a narrow window, and never by itself", async () => {
@@ -133,6 +153,22 @@ describe("a course with a tutor", () => {
     expect(panel.closest('[data-slot="side-sheet"]')).not.toBeNull()
     expect(panel.textContent).toContain("盖住页面")
     expect(document.querySelector("[data-tutor-dock]")).toBeNull()
+  })
+
+  it("closing the sheet gives focus back to what opened it", async () => {
+    windowWidth(800)
+    const course = makeCourse({ tutor: options })
+    renderShell(course)
+    await screen.findByText("第一课的正文。")
+    const entry = sidebar().getByRole("button", { name: /助教/ })
+    entry.focus()
+    fireEvent.click(entry)
+    const panel = await screen.findByTestId("panel")
+    const sheet = panel.closest<HTMLElement>('[data-slot="side-sheet"]')!
+    await waitFor(() => expect(document.activeElement).toBe(sheet))
+    fireEvent.keyDown(sheet, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByTestId("panel")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(entry))
   })
 
   it("names the home page 首页", async () => {
