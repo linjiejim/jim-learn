@@ -218,16 +218,18 @@ function CurriculumNav() {
         <NavGroup key={stage.id} label={stageText(stage, locale).title}>
           {stage.chapters.map((chapter) => {
             const open = inLearn && activeChapter === chapter.id
+            const current = open && !activeLesson
             return (
               <React.Fragment key={chapter.id}>
                 <NavItem
                   icon={<chapter.icon />}
                   label={chapterText(chapter, locale).title}
-                  active={open && !activeLesson}
+                  active={current}
                   href={href(to(chapterPath(chapter.id)))}
                   onClick={routed(to(chapterPath(chapter.id)))}
                   trailing={
-                    <span className="tabular text-caption text-faint-foreground">
+                    // on the current entry's darker fill, faint falls under 4.5:1
+                    <span className={cn("tabular text-caption", current ? "text-muted-foreground" : "text-faint-foreground")}>
                       {progress.chapterCount(chapter)}/{chapter.lessons.length}
                     </span>
                   }
@@ -247,7 +249,7 @@ function CurriculumNav() {
                             active={activeLesson === lesson.slug}
                             href={href(to(lessonPath(key)))}
                             onClick={routed(to(lessonPath(key)))}
-                            trailing={written ? undefined : <span className="text-caption text-faint-foreground">{t.lesson.draft}</span>}
+                            trailing={written ? undefined : <span className={cn("text-caption", activeLesson === lesson.slug ? "text-muted-foreground" : "text-faint-foreground")}>{t.lesson.draft}</span>}
                           />
                         )
                       })}
