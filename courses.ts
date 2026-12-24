@@ -81,6 +81,18 @@ export const COURSES: readonly Course[] = [
     origins: ["https://descent.linjiejim.com"],
     devOrigins: ["http://localhost:5291", "http://127.0.0.1:5291"],
   },
+  {
+    id: "whitespace",
+    name: "Whitespace",
+    subtitle: "界面设计",
+    subtitleEn: "Interface design",
+    summary: "把难看的界面一步步改好：间距、对齐、字号、颜色、交互和设计系统，每一步都能自己动手，读数当场量。",
+    summaryEn: "Fix ugly screens one step at a time: spacing, alignment, type, color, interaction and design systems, with every number measured on the spot.",
+    url: "https://whitespace.linjiejim.com",
+    status: "live",
+    origins: ["https://whitespace.linjiejim.com"],
+    devOrigins: ["http://localhost:5297", "http://127.0.0.1:5297"],
+  },
 ]
 
 /** The account center's site registry for these courses: production origins, or the dev ones for the local service. */

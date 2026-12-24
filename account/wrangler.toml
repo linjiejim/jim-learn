@@ -41,6 +41,10 @@ origins = ["https://headroom.linjiejim.com"]
 [vars.APPS.descent]
 name = "Descent"
 origins = ["https://descent.linjiejim.com"]
+
+[vars.APPS.whitespace]
+name = "Whitespace"
+origins = ["https://whitespace.linjiejim.com"]
 # <<< registry
 
 # 助教的试用额度（src/tutor.ts）：登录的读者每天可以用这里的模型 key 问几次。
