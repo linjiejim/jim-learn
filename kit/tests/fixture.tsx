@@ -38,6 +38,7 @@ export const STAGES: Stage[] = [
         title: "基础",
         summary: "最基本的东西。",
         icon: BookOpen,
+        terms: ["电压", "电流", "电阻", "接地", "回路"],
         lessons: [
           { slug: "first", title: "第一课", summary: "第一课讲什么。", level: "入门", minutes: 10, keywords: ["first"] },
           { slug: "second", title: "第二课", summary: "第二课讲什么。", level: "基础", minutes: 12 },
@@ -54,7 +55,7 @@ export const STAGES: Stage[] = [
   },
 ]
 
-export const curriculum = defineCurriculum(STAGES, { chapters: { basics: { title: "Basics", summary: "The very basics." } }, lessons: { "basics/first": { title: "Lesson one", summary: "What lesson one is about." } } })
+export const curriculum = defineCurriculum(STAGES, { chapters: { basics: { title: "Basics", summary: "The very basics.", terms: ["Voltage", "Current", "Ground", "Loop"] } }, lessons: { "basics/first": { title: "Lesson one", summary: "What lesson one is about." } } })
 
 export const seo = createSeo({
   site: SITE,

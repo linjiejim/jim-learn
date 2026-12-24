@@ -7,6 +7,7 @@ import { Progress } from "../ui/progress.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import { Link } from "../router.ts"
+import { ChapterCards } from "./ChapterCard.tsx"
 import { MoreCourses } from "./MoreCourses.tsx"
 
 /** A card under 随手查: one of the course's reference pages. */
@@ -31,17 +32,14 @@ export interface HomePageProps {
 
 /**
  * The home page: the pitch with "start" or "continue", progress or the course's size, a demo widget beside it;
- * then every stage with its chapter cards; then the reference pages; then the series' other courses (MoreCourses).
- * The course brings the words and the demo.
+ * then a card per chapter (ChapterCards); then the reference pages; then the series' other courses (MoreCourses).
+ * The course brings the words and the demo. One with an opening of its own puts the same parts under it.
  */
 export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }: HomePageProps) {
   const course = useCourse()
   const progress = course.progress.useProgress()
-  const locale = useLocale()
-  const to = useLocalePath()
   const t = useKitText()
-  const { LESSONS, STAGES, chapterPath, chapterText, lessonPath, lessonText, stageText } = course.curriculum
-  const next = progress.next
+  const { LESSONS, STAGES } = course.curriculum
   const minutes = LESSONS.reduce((sum, l) => sum + l.lesson.minutes, 0)
   return (
     <Page width="wide">
@@ -50,12 +48,7 @@ export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }
           <h1 className="text-display font-semibold sm:text-hero">{title}</h1>
           <p className="mt-4 max-w-md text-reading text-muted-foreground">{lead}</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Button asChild variant="primary" size="lg">
-              <Link to={to(lessonPath(next.key))}>
-                {progress.started ? t.home.resume(lessonText(next.key, next.lesson, locale).title) : t.home.start}
-                <ArrowRight />
-              </Link>
-            </Button>
+            <StartButton />
           </div>
           {progress.started ? (
             <div className="mt-8 max-w-sm">
@@ -79,62 +72,51 @@ export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }
         {demo && <React.Suspense fallback={<div style={{ height: demoHeight }}><Skeleton className="size-full rounded-lg" /></div>}>{demo}</React.Suspense>}
       </div>
 
-      {STAGES.map((stage) => {
-        const words = stageText(stage, locale)
-        return (
-          <Section key={stage.id} title={words.title}>
-            <p className="-mt-2 mb-3 max-w-2xl text-body text-muted-foreground">{words.summary}</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {stage.chapters.map((chapter) => {
-                const done = progress.chapterCount(chapter)
-                const chapterWords = chapterText(chapter, locale)
-                return (
-                  <Link key={chapter.id} to={to(chapterPath(chapter.id))} onPointerEnter={() => void course.art.load(chapter.id)} onFocus={() => void course.art.load(chapter.id)} className="flex flex-col rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
-                    <div className="flex items-center gap-2">
-                      <chapter.icon className="size-5 text-muted-foreground" />
-                      <h3 className="flex-1 text-heading font-semibold">{chapterWords.title}</h3>
-                      <span className="tabular text-caption text-faint-foreground">
-                        {done}/{chapter.lessons.length}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-small text-muted-foreground">{chapterWords.summary}</p>
-                    <ul className="mt-3 flex flex-col gap-0.5 text-small text-muted-foreground">
-                      {chapter.lessons.map((lesson) => {
-                        const key = `${chapter.id}/${lesson.slug}`
-                        return (
-                          <li key={lesson.slug} className={course.isWritten(key) ? "flex items-center gap-2" : "flex items-center gap-2 text-faint-foreground"}>
-                            <span aria-hidden className={progress.isDone(key) ? "size-1.5 rounded-full bg-success" : "size-1.5 rounded-full bg-input"} />
-                            <span className="truncate">{lessonText(key, lesson, locale).title}</span>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </Link>
-                )
-              })}
-            </div>
-          </Section>
-        )
-      })}
+      <ChapterCards className="mt-10" />
 
-      {shortcuts.length > 0 && (
-        <Section title={t.home.reference}>
-          {/* three reference pages sit in one row (Ohmwork), two in two (Headroom) */}
-          <div className={shortcuts.length >= 3 ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
-            {shortcuts.map((s) => (
-              <Link key={s.to} to={to(s.to)} className="rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
-                <div className="flex items-center gap-2">
-                  <s.icon className="size-5 text-muted-foreground" />
-                  <h3 className="text-heading font-semibold">{s.title}</h3>
-                </div>
-                <p className="mt-1.5 text-small text-muted-foreground">{s.text}</p>
-              </Link>
-            ))}
-          </div>
-        </Section>
-      )}
+      <Shortcuts items={shortcuts} />
 
       <MoreCourses />
     </Page>
+  )
+}
+
+/** The one thing to press on a home page: start the first lesson, or go on with the next one. */
+export function StartButton() {
+  const { curriculum, progress } = useCourse()
+  const { next, started } = progress.useProgress()
+  const locale = useLocale()
+  const to = useLocalePath()
+  const t = useKitText()
+  return (
+    <Button asChild variant="primary" size="lg">
+      <Link to={to(curriculum.lessonPath(next.key))}>
+        {started ? t.home.resume(curriculum.lessonText(next.key, next.lesson, locale).title) : t.home.start}
+        <ArrowRight />
+      </Link>
+    </Button>
+  )
+}
+
+/** 随手查: the course's reference pages. */
+export function Shortcuts({ items }: { items: Shortcut[] }) {
+  const to = useLocalePath()
+  const t = useKitText()
+  if (!items.length) return null
+  return (
+    <Section title={t.home.reference}>
+      {/* three reference pages sit in one row (Ohmwork), two in two (Headroom) */}
+      <div className={items.length >= 3 ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
+        {items.map((s) => (
+          <Link key={s.to} to={to(s.to)} className="rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
+            <div className="flex items-center gap-2">
+              <s.icon className="size-5 text-muted-foreground" />
+              <h3 className="text-heading font-semibold">{s.title}</h3>
+            </div>
+            <p className="mt-1.5 text-small text-muted-foreground">{s.text}</p>
+          </Link>
+        ))}
+      </div>
+    </Section>
   )
 }

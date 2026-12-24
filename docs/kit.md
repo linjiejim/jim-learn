@@ -138,6 +138,20 @@ function pages() {
 
 **7. 构建和测试。** `vite.config.ts` 用 `sitePages(seo, { root: import.meta.dirname })`，`test.setupFiles` 写 `["jim-learn/kit/testing/setup"]`，并让 jim-learn 也经过 Vite：`test.server.deps.inline: ["jim-learn"]`（测试文件自己 import `react-router` 时，否则 Node 和 Vite 各解析出一份 react-router，外壳读不到测试里的 `MemoryRouter`）。课程冒烟测试用 `renderLesson` + `checkLesson`，分享卡用 `staleOgCards`。设计守卫和对比度检查仍是 jim-uiux 的文件，留在课程里，`design-guard.config.json` 的 `themeFiles` 指向 `node_modules/jim-learn/dist/kit/styles/theme.css`。
 
+## 首页
+
+首页分两截。上半截是每门课自己的：一个问题、一个能马上动手的东西、一个「开始第一课」的按钮，说清这门课教什么，别放介绍文字。下半截几门课一样：每章一张卡片（`ChapterCards`），再往下是随手查（`Shortcuts`）和同系列的课（`MoreCourses`）。按钮用 `StartButton`，学过以后它自己变成「继续：…」。不想自己写上半截，就用 `HomePage`，标题、一段话、旁边放一个实验。
+
+**章节卡片。** 一张图、章节名、一句话，不列课名：左边目录和章节页都有。所有阶段连着排，阶段名是标题上面的一行小字。进度学过才出现。鼠标移上去或者键盘选中时，图变淡，这一章的关键词浮出来慢慢飘，每次换位置；开了「减少动态效果」只淡入不飘。手机上没有悬浮，左图右字，点了就进。
+
+在 `src/curriculum/curriculum.ts` 里给每章写：
+
+- `summary`：一句话，两行放得下，中文最多 36 个字。写不下就改短，不用省略号。
+- `terms`：四到七个词，学完这章会认得的。每个不超过 9 个字宽。前两个显示得大一点，放最要紧的。别拿课的 `keywords` 来用，那是给搜索的，混着英文同义词。英文写在 `curriculum.en.ts` 里，没写的话英文页不飘。
+- `cover`：拿哪节课的示意图当封面，不写就是第一节。挑一眼认得出这章讲什么的。
+
+图等卡片快滚到眼前才取，不进首屏。测试里 `expect(checkChapters(curriculum)).toEqual([])`，上面几条写错会报；有英文版的课传 `{ locales: ["zh", "en"] }`。目录不归 kit 管的课（Turnery）从 `jim-learn/kit/shell` 拿 `ChapterGrid`、`ChapterCard`、`useCoverArt` 自己拼。
+
 ## 示意图
 
 章节页一行一张横向卡片：左边是这节课的图，右边是序号、标题、简介、难度和时长，各占一半；放不下时图在上、字在下。看的是卡片自己的宽度，不是窗口宽度，所以侧栏开着也对。
