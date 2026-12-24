@@ -241,6 +241,14 @@ describe("chapter, home and glossary", () => {
     expect(screen.getByRole("link", { name: /课-live/ }).getAttribute("href")).toBe("https://live.example/en")
   })
 
+  it("offers no glossary on the home page of a course without one", () => {
+    course = makeCourse({ glossary: [] })
+    renderAt("/")
+    const bar = document.querySelector<HTMLElement>("[data-home=bar]")!
+    expect(within(bar).getByRole("link", { name: "工具箱" })).toBeTruthy()
+    expect(within(bar).queryByRole("link", { name: "术语表" })).toBeNull()
+  })
+
   it("ends the home page with the live courses of the series in one line", () => {
     renderAt("/")
     const line = screen.getByText("同系列的课").closest("footer")!

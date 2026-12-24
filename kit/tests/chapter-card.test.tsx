@@ -87,6 +87,38 @@ describe("chapter cards", () => {
     expect(document.querySelector("[data-drift]")).toBeNull()
   })
 
+  it("start the words afresh when the pointer comes back before they are gone", async () => {
+    // jsdom has no animations: keep the ones asked for, and what became of them
+    const made: { of: Element; state: string }[] = []
+    const animate = function (this: Element) {
+      const one = { of: this, state: "running", cancel: () => void (one.state = "cancelled"), pause: () => void (one.state = "paused") }
+      made.push(one)
+      return one
+    }
+    Object.assign(Element.prototype, { animate })
+    try {
+      await show()
+      const el = card(/最基本/)
+      fireEvent.pointerEnter(el, { pointerType: "mouse" })
+      const first = made.filter((a) => a.of.matches("[data-drift] > span"))
+      expect(first.length).toBeGreaterThan(0)
+      fireEvent.pointerLeave(el)
+      expect(new Set(first.map((a) => a.state))).toEqual(new Set(["paused"]))
+      fireEvent.pointerEnter(el, { pointerType: "mouse" })
+      expect(new Set(first.map((a) => a.state))).toEqual(new Set(["cancelled"]))
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate
+    }
+  })
+
+  it("say so when nothing in the chapter is written, and stand without any lesson", async () => {
+    const empty = { id: "later", title: "以后", summary: "还没排课。", icon: Circle, lessons: [] }
+    await show(makeCourse({ curriculum: defineCurriculum([...curriculum.STAGES, { id: "three", title: "第三阶段", summary: "", chapters: [empty] }]) }))
+    expect(card(/还没排课/).textContent).toContain("以后编写中")
+    expect(card(/还没排课/).querySelector("svg.lucide-circle")).toBeTruthy()
+    expect(card(/最基本/).textContent).not.toContain("编写中")
+  })
+
   it("show progress once there is some, and a tick at the end", () => {
     const one = (done: number) => {
       cleanup()

@@ -20,7 +20,7 @@ export interface HomePageProps {
   demoHeight?: number
   /** What the reader has just seen, in one line, and what the course does with it. The start button sits under it. */
   point: { title: React.ReactNode; text: React.ReactNode }
-  /** The course's reference pages, at the right of the top bar. The glossary comes last by itself. */
+  /** The course's reference pages, at the right of the top bar. The glossary comes last by itself, when there is one. */
   links?: { to: string; label: string }[]
 }
 
@@ -71,7 +71,7 @@ export function HomePage({ title, lead, demo, demoHeight = 380, point, links = [
 
 /** The home page's own top bar, since the shell's is off there: the folded sidebar, the brand, the reference pages. */
 function HomeHeader({ links }: { links: { to: string; label: string }[] }) {
-  const { site } = useCourse()
+  const { site, glossary } = useCourse()
   const to = useLocalePath()
   const t = useKitText()
   return (
@@ -82,7 +82,7 @@ function HomeHeader({ links }: { links: { to: string; label: string }[] }) {
         {site.name}
       </span>
       <nav className="ml-auto flex items-center gap-1 max-sm:hidden">
-        {[...links, { to: "/glossary", label: t.nav.glossary }].map((l) => (
+        {[...links, ...(glossary.length ? [{ to: "/glossary", label: t.nav.glossary }] : [])].map((l) => (
           <Link key={l.to} to={to(l.to)} className="rounded-md px-2 py-1 text-body text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground">
             {l.label}
           </Link>

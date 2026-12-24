@@ -230,10 +230,11 @@ export async function drawReadme({ root, site, url = `http://localhost:${site.de
         await page.setViewportSize({ width: 1280, height: 2600 })
         const cards = page.locator('[data-home="chapters"]')
         await page.waitForFunction(() => [...document.querySelectorAll("[data-home=chapters] svg[data-art]")].slice(0, 9).every((svg) => svg.childElementCount))
-        await cards.locator("a").nth(4).hover()
+        const count = await cards.locator("a").count()
+        await cards.locator("a").nth(Math.min(4, count - 1)).hover()
         await page.waitForTimeout(1200)
         const box = (await cards.boundingBox())!
-        const last = (await cards.locator("li").nth(8).boundingBox()) ?? (await cards.locator("li").last().boundingBox())!
+        const last = (await cards.locator("li").nth(Math.min(8, count - 1)).boundingBox())!
         await page.screenshot({ path: name("chapters"), clip: { x: box.x - 24, y: box.y - 16, width: box.width + 48, height: last.y + last.height - box.y + 24 } })
         log(name("chapters"))
         await page.close()

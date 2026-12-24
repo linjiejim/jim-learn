@@ -46,7 +46,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.3.1/jim-learn-0.3.1.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.4.0/jim-learn-0.4.0.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -169,7 +169,16 @@ export const HomePage = () => (
 - `terms`：四到七个词，学完这章会认得的。每个不超过 9 个字宽。前两个显示得大一点，放最要紧的。别拿课的 `keywords` 来用，那是给搜索的，混着英文同义词。英文写在 `curriculum.en.ts` 里，没写的话英文页不飘。
 - `cover`：拿哪节课的示意图当封面，不写就是第一节。挑一眼认得出这章讲什么的。
 
-图等卡片快滚到眼前才取，不进首屏。测试里 `expect(checkChapters(curriculum)).toEqual([])`，上面几条写错会报；有英文版的课传 `{ locales: ["zh", "en"] }`。目录不归 kit 管的课（Turnery）从 `jim-learn/kit/shell` 拿 `ChapterGrid`、`ChapterCard`、`useCoverArt` 自己拼，`checkChapters` 从 `jim-learn/kit/testing/chapters` 拿。
+整章都还没写的，名字旁边标「编写中」。图等卡片离屏幕 300px 以内才取，不进首屏。测试里 `expect(checkChapters(curriculum)).toEqual([])`，上面几条写错会报；有英文版的课传 `{ locales: ["zh", "en"] }`。目录不归 kit 管的课（Turnery）从 `jim-learn/kit/shell` 拿 `ChapterGrid`、`ChapterCard`、`useCoverArt` 自己拼，`checkChapters` 从 `jim-learn/kit/testing/chapters` 拿。
+
+**从 0.3 升到 0.4。** 旧首页的写法不再支持，只升版本不改首页，类型检查会报错。要改的：
+
+- `demo` 和 `point` 变成必填。`point` 是「开始」按钮上面的那句点题。
+- `shortcuts`（随手查的卡片）没有了，换成 `links`，只留名字和地址，放在顶栏右边。术语表自动加在最后，没有术语表就不加。
+- `Shell` 加上 `wide`，让首页用整个宽度，写法见上面。
+- 每章补 `terms`，`summary` 改到两行以内，用 `checkChapters` 查。`terms` 和 `cover` 不写也能跑，只是不飘词、拿第一节的图当封面。
+
+不用 `HomePage` 的课（Turnery）不受影响。
 
 ## 示意图
 

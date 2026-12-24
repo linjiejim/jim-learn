@@ -4,6 +4,7 @@ import { cn } from "../lib/utils.ts"
 import { useCourse, useKitText, useLocale, useLocalePath } from "../course.tsx"
 import type { Chapter, Stage } from "../curriculum.ts"
 import { Link } from "../router.ts"
+import { Badge } from "../ui/badge.tsx"
 import { useCoverArt } from "./LessonCard.tsx"
 
 /** The cards of a course's chapters. Wraps <ChapterCard>s: they lay themselves out by this grid's width. */
@@ -30,6 +31,8 @@ export interface ChapterCardProps {
   /** Lessons finished, of how many. Shown once there is a first one. */
   done?: number
   total?: number
+  /** Nothing in the chapter is written yet. */
+  draft?: boolean
   /** The pointer or the keyboard is on it: fetch what it opens. */
   onPreload?: () => void
   /** The card itself, for useCoverArt. */
@@ -42,7 +45,7 @@ export interface ChapterCardProps {
  * One chapter on the home page: its drawing, its name and one sentence. Pointed at, or reached with the keyboard, the
  * drawing steps back and the chapter's words drift in front of it. A finger gets the card as it is, and the chapter.
  */
-export function ChapterCard({ to, title, line, kicker, terms, art, done = 0, total = 0, onPreload, ref, id }: ChapterCardProps) {
+export function ChapterCard({ to, title, line, kicker, terms, art, done = 0, total = 0, draft, onPreload, ref, id }: ChapterCardProps) {
   const t = useKitText()
   const [adrift, setAdrift] = React.useState(false)
   const words = !!terms?.length
@@ -63,7 +66,7 @@ export function ChapterCard({ to, title, line, kicker, terms, art, done = 0, tot
         className="grid w-full grid-cols-[2fr_3fr] overflow-hidden rounded-lg border bg-card transition-colors duration-(--duration-fast) hover:border-input @xl:flex @xl:flex-col"
       >
         <span className="relative grid items-center overflow-hidden border-r bg-sunken @xl:border-r-0 @xl:border-b">
-          <svg viewBox="0 0 320 180" aria-hidden data-art className={cn("block w-full transition-opacity duration-(--duration-slow) ease-out", adrift && "opacity-10")}>
+          <svg viewBox="0 0 320 180" aria-hidden data-art className={cn("block w-full transition-opacity duration-(--duration-slow) ease-out", adrift && "@xl:opacity-10")}>
             {art}
           </svg>
           {words && <Drift words={terms} on={adrift} />}
@@ -72,6 +75,7 @@ export function ChapterCard({ to, title, line, kicker, terms, art, done = 0, tot
           {kicker && <span className="mb-0.5 truncate text-caption text-faint-foreground @max-xl:hidden">{kicker}</span>}
           <span className="flex items-baseline gap-2">
             <span className="min-w-0 flex-1 text-body font-semibold">{title}</span>
+            {draft && <Badge>{t.lesson.draft}</Badge>}
             {done > 0 &&
               (done >= total ? (
                 <Check aria-label={t.lesson.done} className="size-3.5 shrink-0 self-center text-success" />
@@ -102,6 +106,7 @@ function Drift({ words, on }: { words: string[]; on: boolean }) {
   const box = React.useRef<HTMLSpanElement>(null)
   // they stay in the page until they have faded out
   const [here, setHere] = React.useState(false)
+  const moves = React.useRef<Animation[]>([])
   if (on && !here) setHere(true)
 
   React.useLayoutEffect(() => {
@@ -113,8 +118,10 @@ function Drift({ words, on }: { words: string[]; on: boolean }) {
       out.onfinish = () => setHere(false)
       return () => out.cancel()
     }
+    // back before they were gone: what they were doing is held still, and would show again under the new fade
+    moves.current.forEach((a) => a.cancel())
     const taken: { x: number; y: number; w: number; h: number }[] = []
-    const moves = ([...el.children] as HTMLElement[]).flatMap((word, i) => {
+    moves.current = ([...el.children] as HTMLElement[]).flatMap((word, i) => {
       const w = word.offsetWidth
       const h = word.offsetHeight
       const across = el.clientWidth - w - 2 * APART
@@ -139,7 +146,7 @@ function Drift({ words, on }: { words: string[]; on: boolean }) {
         : word.animate?.([{ translate: "0 0" }, { translate: `${(Math.cos(turn) * ROAM).toFixed(1)}px ${(Math.sin(turn) * ROAM).toFixed(1)}px` }], { duration: 2400 + Math.random() * 1600, direction: "alternate", iterations: Infinity, easing: "ease-in-out" })
       return [fade, roam].filter((a) => a !== undefined)
     })
-    return () => moves.forEach((a) => a.pause())
+    return () => moves.current.forEach((a) => a.pause())
   }, [on, here])
 
   if (!here) return null
@@ -174,7 +181,7 @@ function OneChapter({ chapter, stage }: { chapter: Chapter; stage: Stage }) {
   const to = useLocalePath()
   const { chapterPath, chapterText, stageText } = course.curriculum
   const { title, summary, terms } = chapterText(chapter, locale)
-  const [ref, art] = useCoverArt<HTMLLIElement>(chapter.id, chapter.icon, chapter.cover ?? chapter.lessons[0]!.slug)
+  const [ref, art] = useCoverArt<HTMLLIElement>(chapter.id, chapter.icon, chapter.cover ?? chapter.lessons[0]?.slug ?? "")
   return (
     <ChapterCard
       ref={ref}
@@ -186,6 +193,7 @@ function OneChapter({ chapter, stage }: { chapter: Chapter; stage: Stage }) {
       art={art}
       done={progress.chapterCount(chapter)}
       total={chapter.lessons.length}
+      draft={!chapter.lessons.some((l) => course.isWritten(`${chapter.id}/${l.slug}`))}
       onPreload={() => void course.art.load(chapter.id)}
     />
   )

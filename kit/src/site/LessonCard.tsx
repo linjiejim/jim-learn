@@ -123,7 +123,8 @@ export function useCoverArt<T extends Element>(chapterId: string, icon: LucideIc
     const el = ref.current
     if (!el) return
     if (typeof IntersectionObserver === "undefined") return setNear(true)
-    const io = new IntersectionObserver(([entry]) => entry!.isIntersecting && setNear(true), { rootMargin: "300px" })
+    // a wide page scrolls inside the shell, which rootMargin alone does not reach past
+    const io = new IntersectionObserver(([entry]) => entry!.isIntersecting && setNear(true), { rootMargin: "300px", scrollMargin: "300px" })
     io.observe(el)
     return () => io.disconnect()
   }, [])
