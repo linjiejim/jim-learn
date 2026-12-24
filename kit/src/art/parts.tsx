@@ -61,7 +61,7 @@ export function Box({ x, y, w, h = 28, r = 6, size = 12, color, mono, children }
     <>
       <rect x={x} y={y} width={w} height={h} rx={r} className="fill-popover" stroke={color ?? INK} strokeOpacity={color ? 0.5 : 0.24} strokeWidth={STROKE.thin} />
       {color && <rect x={x} y={y} width={w} height={h} rx={r} fill={color} fillOpacity={0.14} />}
-      {children && (
+      {children != null && (
         <Word x={x + w / 2} y={y + h / 2} size={size} middle mono={mono} color={color}>
           {children}
         </Word>
@@ -77,7 +77,7 @@ export function Press({ x, y, w, h = 20, r = 5, kind = "solid", color = INK, chi
     <>
       <rect x={x} y={y} width={w} height={h} rx={r} fill={solid ? color : "none"} fillOpacity={color === INK ? 0.88 : 1} stroke={solid ? "none" : color} strokeOpacity={color === INK ? 0.34 : 1} strokeWidth={STROKE.thin} />
       {children && (
-        <Word x={x + w / 2} y={y + h / 2} size={Math.min(14, h * 0.52)} middle className={solid ? "fill-background" : undefined}>
+        <Word x={x + w / 2} y={y + h / 2} size={Math.max(11, Math.min(14, h * 0.52))} middle className={solid ? "fill-background" : undefined}>
           {children}
         </Word>
       )}
@@ -130,25 +130,28 @@ export function Axes({ x, y, w, h, tone = "soft" }: { x: number; y: number; w: n
   return <Line d={`M${x} ${y}V${y + h}H${x + w}`} tone={tone} width={STROKE.join} />
 }
 
-/** The stretches of a formula's line that lie between the bottom (0) and the top (1), each ending on the edge it crosses. */
+/**
+ * The stretches of a formula's line that lie between the bottom (0) and the top (1), each ending on the edge it
+ * crosses. Where the formula has no value (a division by zero) the line breaks off.
+ */
 function visible(points: [number, number][]) {
   const out: [number, number][][] = []
-  let run: [number, number][] = []
-  points.forEach(([t, v], i) => {
-    const inside = v >= 0 && v <= 1
-    const [t0, v0] = points[i - 1] ?? [t, v]
-    if (i > 0 && inside !== (v0 >= 0 && v0 <= 1)) {
-      const edge = (inside ? v0 : v) > 1 ? 1 : 0
-      // a sample right on the edge is already the end
-      if ((inside ? v : v0) !== edge) run.push([t0 + ((t - t0) * (edge - v0)) / (v - v0), edge])
+  points.slice(1).forEach(([t1, v1], i) => {
+    const [t0, v0] = points[i]
+    if (!Number.isFinite(v0) || !Number.isFinite(v1) || Math.max(v0, v1) < 0 || Math.min(v0, v1) > 1) return
+    const cut = ([t, v]: [number, number]): [number, number] => {
+      const edge = Math.max(0, Math.min(1, v))
+      return edge === v ? [t, v] : [t0 + ((t1 - t0) * (edge - v0)) / (v1 - v0), edge]
     }
-    if (inside) run.push([t, v])
-    else if (run.length) {
-      out.push(run)
-      run = []
-    }
+    const [start, end] = [cut([t0, v0]), cut([t1, v1])]
+    // it only touched the edge
+    if (start[0] === end[0]) return
+    const last = out.at(-1)
+    // goes on from the sample before, unless that one was cut off
+    if (last && last.at(-1)![0] === start[0] && start[0] === t0) last.push(end)
+    else out.push([start, end])
   })
-  return run.length ? [...out, run] : out
+  return out
 }
 
 /**
