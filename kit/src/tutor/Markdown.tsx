@@ -5,6 +5,7 @@ import remarkCjkFriendly from "remark-cjk-friendly"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import { CopyButton } from "../ui/copy-button.tsx"
+import { Skeleton } from "../ui/skeleton.tsx"
 import { useLocalePath } from "../course.tsx"
 import { useTutorText } from "./words.ts"
 import { Link } from "../router.ts"
@@ -24,6 +25,10 @@ import type { TutorBlock } from "./types.ts"
  *
  * Formulas are KaTeX, as in the lessons. 「**加粗：**后面」needs remark-cjk-friendly: CommonMark alone doesn't
  * close bold next to full-width punctuation.
+ *
+ * Nothing in an answer is drawn as an error. While it is being written, what is only half there is held back
+ * (md.ts: a formula shows a placeholder, a named block its own). A formula KaTeX can't read once it is whole
+ * shows as its source, in the text's colour (errorColor; tutor.css sets it in the code face), not in red.
  */
 
 export interface TutorEnv {
@@ -38,7 +43,7 @@ export const TutorEnvContext = React.createContext<TutorEnv>({ blocks: {} })
 const OpenFence = React.createContext(false)
 
 const remark = [remarkGfm, remarkMath, remarkCjkFriendly]
-const rehype: [typeof rehypeKatex, { throwOnError: boolean; strict: boolean }][] = [[rehypeKatex, { throwOnError: false, strict: false }]]
+const rehype: [typeof rehypeKatex, { throwOnError: boolean; strict: boolean; errorColor: string }][] = [[rehypeKatex, { throwOnError: false, strict: false, errorColor: "currentColor" }]]
 
 function Anchor({ href = "", children }: { href?: string; children?: React.ReactNode }) {
   const to = useLocalePath()
@@ -138,9 +143,19 @@ const Block = React.memo(function Block({ source, inline }: { source: string; in
   )
 })
 
+/** Where a formula set apart is being written: it is drawn once it is whole. */
+function FormulaPending() {
+  const t = useTutorText()
+  return (
+    <div className="my-3 flex justify-center py-1" role="status" aria-label={t.formulaWriting}>
+      <Skeleton className="h-6 w-40 max-w-full" />
+    </div>
+  )
+}
+
 /**
- * Markdown from the model. `streaming`: the text is still arriving, so the last block is closed where it was
- * cut. `inline`: one line, without the paragraph.
+ * Markdown from the model. `streaming`: the text is still arriving, so the last block is drawn as far as it can
+ * be (closeOpen). `inline`: one line, without the paragraph.
  */
 export function Markdown({ text, streaming, inline, className }: { text: string; streaming?: boolean; inline?: boolean; className?: string }) {
   const blocks = React.useMemo(() => splitBlocks(tidy(text)), [text])
@@ -152,7 +167,8 @@ export function Markdown({ text, streaming, inline, className }: { text: string;
         const closed = closeOpen(source)
         return (
           <OpenFence.Provider key={i} value={closed.fence}>
-            <Block source={closed.text} />
+            {closed.text.trim() && <Block source={closed.text} />}
+            {closed.formula && <FormulaPending />}
           </OpenFence.Provider>
         )
       })}

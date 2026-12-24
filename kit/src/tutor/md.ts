@@ -6,8 +6,9 @@
  *   a formula inside a sentence: it is set apart and centred only with the dollars on lines of their own.
  * - An answer streams in. Drawing the whole text again on every chunk makes long answers crawl, so it is cut
  *   into top-level blocks: finished ones are drawn once, only the last is drawn again.
- * - The last block is usually cut mid-thought: a code fence, a formula or a bold run not closed yet. Left open,
- *   the rest of the answer flashes as code or as raw stars until the closing mark arrives. They are closed here.
+ * - The last block is usually cut mid-thought. What can be shown half-written is closed where it was cut: a
+ *   code block, a bold run. What can't is held back until its end arrives: half a formula is not a formula
+ *   (KaTeX reports an error for it), half a link is brackets and an address.
  */
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
@@ -140,11 +141,54 @@ export function splitBlocks(text: string): string[] {
   return blocks
 }
 
-/** What is still open at the end of a block that is being written: `fence` says a code block is. */
-export function closeOpen(block: string): { text: string; fence: boolean } {
+/** `line` with its `inline code` blanked out, the same length: positions in it are positions in `line`. */
+const withoutCode = (line: string) => line.replace(/`+[^`\n]*`+/g, (code) => " ".repeat(code.length))
+
+/** Where each `$$` of a line is, outside inline code. */
+function displayMarks(line: string): number[] {
+  const at: number[] = []
+  const plain = withoutCode(line)
+  for (let i = plain.indexOf("$$"); i !== -1; i = plain.indexOf("$$", i + 2)) at.push(i)
+  return at
+}
+
+/**
+ * Where the last line stops being drawable: an inline formula that hasn't closed (an odd `$`, or a `\(` — the
+ * closed ones are dollars by now, see normalizeMath), or a link or picture whose address is still arriving.
+ * -1 when it is whole.
+ */
+function looseEnd(line: string): number {
+  const plain = withoutCode(line)
+  const cuts: number[] = []
+  const dollars = [...plain.matchAll(/(?<![\\$])\$(?!\$)/g)].map((m) => m.index)
+  if (dollars.length % 2) cuts.push(dollars[dollars.length - 1])
+  const paren = plain.lastIndexOf("\\(")
+  if (paren !== -1) cuts.push(paren)
+  const link = /!?\[[^\]\n]*\]\([^)\n]*$/.exec(plain)
+  if (link) cuts.push(link.index)
+  return cuts.length ? Math.min(...cuts) : -1
+}
+
+/**
+ * The last block of an answer that is still being written, as it can be drawn now.
+ *
+ * - `fence`: it ends inside a code block, closed here so the code shows as it arrives (a named block the page
+ *   draws shows its own placeholder until then). A fence whose first line is still arriving is held back: its
+ *   name isn't known yet.
+ * - `formula`: it ends inside a formula set apart ($$ or \[). The formula is held back, and the caller shows a
+ *   placeholder in its place.
+ * - An inline formula or a link cut off in the last line is held back too, without a placeholder: the sentence
+ *   simply waits there.
+ * - A bold run is closed.
+ */
+export function closeOpen(block: string): { text: string; fence: boolean; formula: boolean } {
+  const lines = block.split("\n")
+  const upTo = (line: number, column: number) => [...lines.slice(0, line), lines[line].slice(0, column)].join("\n").trimEnd()
   let fence: string | null = null
-  let math = false
-  for (const line of block.split("\n")) {
+  let fenceLine = -1
+  let math: { line: number; column: number } | null = null
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
     const m = line.match(FENCE)
     if (fence) {
       if (m && m[1][0] === fence[0] && m[1].length >= fence.length && line.trim() === m[1]) fence = null
@@ -152,20 +196,28 @@ export function closeOpen(block: string): { text: string; fence: boolean } {
     }
     if (m) {
       fence = m[1]
+      fenceLine = i
       continue
     }
-    const marks = line.match(/\$\$/g)?.length ?? 0
-    if (marks % 2) math = !math
+    for (const column of displayMarks(line)) math = math ? null : { line: i, column }
+    if (!math) {
+      // \[ … \] that has closed is dollars by now: one that is left is still open
+      const bracket = withoutCode(line).lastIndexOf("\\[")
+      if (bracket !== -1) math = { line: i, column: bracket }
+    }
   }
-  if (fence) return { text: `${block}\n${fence}`, fence: true }
-  if (math) return { text: `${block}\n$$`, fence: false }
-  // a bold run or an inline formula cut off in the last line
-  const last = block.slice(block.lastIndexOf("\n") + 1)
-  const plain = last.replace(/`[^`]*`/g, "")
-  let tail = ""
-  if ((plain.replace(/\$\$/g, "").match(/(?<!\\)\$/g)?.length ?? 0) % 2) tail += "$"
-  if ((plain.match(/\*\*/g)?.length ?? 0) % 2) tail += "**"
-  return { text: block + tail, fence: false }
+  if (fence) {
+    if (fenceLine === lines.length - 1) return { text: upTo(fenceLine, 0), fence: false, formula: false }
+    return { text: `${block}\n${fence}`, fence: true, formula: false }
+  }
+  if (math) return { text: upTo(math.line, math.column), fence: false, formula: true }
+  const last = lines.length - 1
+  const cut = looseEnd(lines[last])
+  let text = cut === -1 ? block : upTo(last, cut)
+  // a bold run cut off in the last line: closed, unless nothing of it has arrived yet
+  const tail = withoutCode(text.slice(text.lastIndexOf("\n") + 1))
+  if ((tail.match(/\*\*/g)?.length ?? 0) % 2) text = /\*\*\s*$/.test(text) ? text.replace(/\*\*\s*$/, "").trimEnd() : `${text.trimEnd()}**`
+  return { text, fence: false, formula: false }
 }
 
 /** The fenced blocks in a text that carry `name` (```quiz), closed ones only: for tests and for counting. */

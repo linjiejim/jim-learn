@@ -92,6 +92,7 @@ const zh = {
   baseUrl: "接口地址",
   /** Blocks drawn inside an answer. */
   quizWriting: "正在出题…",
+  formulaWriting: "正在写公式",
   diagramDrawing: "正在画图…",
   diagramFailed: "这张图没能画出来，下面是它的文字版。",
   diagram: "示意图",
@@ -193,6 +194,7 @@ const en: TutorText = {
   model: "Model",
   baseUrl: "API address",
   quizWriting: "Writing a question…",
+  formulaWriting: "Writing a formula",
   diagramDrawing: "Drawing…",
   diagramFailed: "This diagram couldn't be drawn. Here it is as text.",
   diagram: "Diagram",

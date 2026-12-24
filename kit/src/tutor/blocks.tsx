@@ -146,6 +146,7 @@ function MermaidBlock({ code, done, load }: { code: string; done: boolean; load:
   React.useEffect(() => {
     if (!done) return
     let gone = false
+    const id = `tutor-diagram-${++diagrams}`
     void (async () => {
       try {
         const mod = (await load()) as { default?: MermaidApi } & Partial<MermaidApi>
@@ -154,17 +155,22 @@ function MermaidBlock({ code, done, load }: { code: string; done: boolean; load:
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
+          // a diagram that fails is shown as its text here, never as mermaid's own error picture in the page
+          suppressErrorRendering: true,
           htmlLabels: false,
           flowchart: { htmlLabels: false },
           fontFamily: "system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif",
           ...(colours ? { theme: "base", themeVariables: { darkMode: resolved === "dark", fontSize: "14px", ...colours } } : { theme: resolved === "dark" ? "dark" : "neutral" }),
         })
         if ((await mermaid.parse(code, { suppressErrors: true })) === false) throw new Error("not a diagram")
-        const { svg } = await mermaid.render(`tutor-diagram-${++diagrams}`, code)
+        const { svg } = await mermaid.render(id, code)
         if (gone) return
         const width = Number(/viewBox="[\d.\s-]*?\s([\d.]+)\s[\d.]+"/.exec(svg)?.[1] ?? 0)
         setPicture({ src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, width })
       } catch {
+        // mermaid draws in a scratch element at the end of the page and can leave it there when it fails
+        document.getElementById(id)?.remove()
+        document.getElementById(`d${id}`)?.remove()
         if (!gone) setPicture("failed")
       }
     })()

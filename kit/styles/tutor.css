@@ -69,6 +69,13 @@
 }
 .tutor-md .table-wrap td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .tutor-md .katex-display { margin: 12px 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; }
+/* a formula KaTeX couldn't read: its source, quietly (never an error in red inside an answer) */
+.tutor-md .katex-error {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
 /* a quiz inside an answer: the lesson's own, with the panel's gaps */
 .tutor-md [data-quiz] { margin: 12px 0; }
 
