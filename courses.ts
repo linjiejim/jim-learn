@@ -77,7 +77,7 @@ export const COURSES: readonly Course[] = [
     summary: "从梯度下降讲到大模型和 Agent，亲手训练一个小语言模型，再把它拆开看。",
     summaryEn: "From gradient descent to large models and agents: train a small language model yourself, then take it apart.",
     url: "https://descent.linjiejim.com",
-    status: "building",
+    status: "live",
     origins: ["https://descent.linjiejim.com"],
     devOrigins: ["http://localhost:5291", "http://127.0.0.1:5291"],
   },
