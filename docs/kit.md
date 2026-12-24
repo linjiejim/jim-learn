@@ -19,7 +19,7 @@
 | `jim-learn/kit/tutor` | 助教的面板和它背后的一切（Markdown 和公式、模型客户端、加密存 key），课程按需加载后交给 `defineCourse({ tutor })`，见 [助教](tutor.md) | 否 |
 | `jim-learn/kit/vite` | Vite 插件 `sitePages`：每页一份 HTML、404、sitemap，没写完的课 `noindex`；`lessonSources`（把课文原文写成站点里的文本文件，给助教）、`contentPolicy`（内容安全策略） | 是 |
 | `jim-learn/kit/og` | 分享图：`drawCards`（每页一张模板卡）、`drawSiteImages`（首页卡和主屏图标） | 是 |
-| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁；`jim-learn/kit/testing/art` 单独拿 `checkArt`，不需要 DOM、MDX 和 testing-library | 是（vitest） |
+| `jim-learn/kit/testing` | `renderInCourse`、`renderLesson`、`checkLesson`（课程冒烟检查）、`checkArt`（每课都有示意图）、`checkChapters`（章节卡片的字放得下）、`staleOgCards`、`isDraftPage`；`jim-learn/kit/testing/setup` 是 jsdom 补丁；`jim-learn/kit/testing/art`、`/testing/chapters` 单独拿 `checkArt`、`checkChapters`，不需要 DOM、MDX 和 testing-library | 是（vitest） |
 | `jim-learn/kit/styles.css` | jim-uiux 主题 + 课程排版（正文、滑块、边缘渐隐、KaTeX 修正），带 `@source` | — |
 
 `Quiz` 的 `hints`（可选，0.2.4 起）：和 `options` 一一对应，学员选了哪个错项，就在「不对，再想想。」后面显示那一项的提示；正确项写 `""`。答对时照旧显示 `explain`。选项组以题干命名，读屏进入选项时会念出题目。
@@ -31,6 +31,7 @@
 | `jim-learn-audit [--url …] [--prefix 章/] [--width 1280,390]` | 版面检查：每节已写的课，桌面和手机宽度各一遍，查文字重叠、出界、卡片溢出、NaN、整页横向滚动；再看每个章节页，示意图有没有画出画布、字有没有叠在一起。要开着开发服务器 |
 | `jim-learn-og cards [--all]` | 画每页的分享卡到 `public/og/`，只画改过的；不用开发服务器 |
 | `jim-learn-og site [--url …]` | 首页分享卡 `public/og.png` 和 `apple-touch-icon.png`，要开着开发服务器 |
+| `jim-learn-og readme [--url …]` | README 里的首页和章节卡片截图 `docs/images/home-*.png`、`chapters-*.png`，亮暗各一，双语的课每种语言一套；要开着开发服务器，改了首页就重拍 |
 | `jim-learn-films build <片目录>…` | 配音动画：合成人声、放音效、混音、响度自检，写 `audio.mp3` 和 `timing.json` |
 | `jim-learn-films frames <章>/<课> [--dark …]` | 一张帧表截图，并查出画面外和重叠的字 |
 | `jim-learn-films voices` / `say` | MiniMax 的音色列表、试读一句 |
@@ -45,7 +46,7 @@ Headroom 是第一个接上的，整个改动见它的 PR，可以照抄。
 **1. 安装。** 依赖指向 Release 地址，React 这一套是课程自己装的 peer 依赖（kit 的 peer 全是可选，所以只用客户端核心的课不会被拉进 React）：
 
 ```bash
-npm install https://github.com/linjiejim/jim-learn/releases/download/v0.3.1/jim-learn-0.3.1.tgz
+npm install https://github.com/linjiejim/jim-learn/releases/download/v0.4.0/jim-learn-0.4.0.tgz
 npm install react react-dom react-router radix-ui lucide-react cmdk sonner class-variance-authority clsx tailwind-merge @mdx-js/react katex
 ```
 
@@ -108,7 +109,7 @@ function pages() {
 </Route>
 ```
 
-课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。`HomePage` 也是薄包装：标题、一段话、旁边的演示实验、随手查的卡片。最底下是 `MoreCourses`：从课程登记表列出同系列的其他课，跳过自己（按 `site.accountApp`），上线的链到课程首页（英文页用 `urlEn`），建设中的只列不链。自己写课程首页的课（Turnery）从 `jim-learn/kit/shell` 拿它放进自己的页面。
+课程的 `Shell` 是一层薄包装：`<Shell pages={…} search={…} />` 把自己的页面放进侧栏和 ⌘K（首页、术语表是 kit 加的）。首页见下文「首页」。最底下一行是同系列的其他课，从课程登记表来，跳过自己（按 `site.accountApp`），只列上线的（英文页用 `urlEn`）。自己写课程首页的课（Turnery）从 `jim-learn/kit/shell` 拿 `MoreCourses`，同样的内容，排成卡片，建设中的也列。
 
 **外壳的选项。** Ohmwork、Headroom 只用前两项，其余是给形状不同的课（Turnery 的学习栏目）留的，默认行为不变：
 
@@ -137,6 +138,47 @@ function pages() {
 **6. 工具包。** `src/lab/index.ts` 先 `export * from "jim-learn/kit/lab"`，再导出课程自己的零件（电路图、流量图、仿真）。组件照旧 `import … from "@/lab"`，不用改。
 
 **7. 构建和测试。** `vite.config.ts` 用 `sitePages(seo, { root: import.meta.dirname })`，`test.setupFiles` 写 `["jim-learn/kit/testing/setup"]`，并让 jim-learn 也经过 Vite：`test.server.deps.inline: ["jim-learn"]`（测试文件自己 import `react-router` 时，否则 Node 和 Vite 各解析出一份 react-router，外壳读不到测试里的 `MemoryRouter`）。课程冒烟测试用 `renderLesson` + `checkLesson`，分享卡用 `staleOgCards`。设计守卫和对比度检查仍是 jim-uiux 的文件，留在课程里，`design-guard.config.json` 的 `themeFiles` 指向 `node_modules/jim-learn/dist/kit/styles/theme.css`。
+
+## 首页
+
+几门课的首页是同一个骨架（`HomePage`），从上到下：一句话，一个马上能动手的东西，一句点题和「开始第一课」的按钮，每章一张卡片，最后一行同系列的课。课程只交自己的部分：
+
+```tsx
+const Opening = React.lazy(() => import("@/site/Opening"))
+
+export const HomePage = () => (
+  <CourseHome
+    title="把难看的界面，一步步改好"
+    lead="左右两张卡片，字一个没改。"
+    demo={<Opening />}
+    point={{ title: "这门课教的，就是中间那一段", text: "先动哪一样，为什么是它，动多少才够。" }}
+    links={[{ to: "/tools", label: "工具箱" }]}
+  />
+)
+```
+
+首页是宽页，侧栏收在左上角的按钮后面：`<Shell wide={(path) => (path === "/" ? { topBar: false } : false)} />`。
+
+**能动手的东西。** 每门课自己写，只讲一件事：一个问题，点一下就看到答案，答案正好是这门课要教的。只留一两个按钮，不放说明文字和一排读数，数字要是真算的。懒加载，用 `demoHeight` 占住位置，别让版面跳。
+
+**章节卡片。** 一张图、章节名、一句话，不列课名：左边目录和章节页都有。所有阶段连着排，阶段名是标题上面的一行小字。进度学过才出现。鼠标移上去或者键盘选中时，图变淡，这一章的关键词浮出来慢慢飘，每次换位置；开了「减少动态效果」只淡入不飘。手机上没有悬浮，左图右字，点了就进。
+
+在 `src/curriculum/curriculum.ts` 里给每章写：
+
+- `summary`：一句话，两行放得下，中文最多 36 个字。写不下就改短，不用省略号。
+- `terms`：四到七个词，学完这章会认得的。每个不超过 9 个字宽。前两个显示得大一点，放最要紧的。别拿课的 `keywords` 来用，那是给搜索的，混着英文同义词。英文写在 `curriculum.en.ts` 里，没写的话英文页不飘。
+- `cover`：拿哪节课的示意图当封面，不写就是第一节。挑一眼认得出这章讲什么的。
+
+整章都还没写的，名字旁边标「编写中」。图等卡片离屏幕 300px 以内才取，不进首屏。测试里 `expect(checkChapters(curriculum)).toEqual([])`，上面几条写错会报；有英文版的课传 `{ locales: ["zh", "en"] }`。目录不归 kit 管的课（Turnery）从 `jim-learn/kit/shell` 拿 `ChapterGrid`、`ChapterCard`、`useCoverArt` 自己拼，`checkChapters` 从 `jim-learn/kit/testing/chapters` 拿。
+
+**从 0.3 升到 0.4。** 旧首页的写法不再支持，只升版本不改首页，类型检查会报错。要改的：
+
+- `demo` 和 `point` 变成必填。`point` 是「开始」按钮上面的那句点题。
+- `shortcuts`（随手查的卡片）没有了，换成 `links`，只留名字和地址，放在顶栏右边。术语表自动加在最后，没有术语表就不加。
+- `Shell` 加上 `wide`，让首页用整个宽度，写法见上面。
+- 每章补 `terms`，`summary` 改到两行以内，用 `checkChapters` 查。`terms` 和 `cover` 不写也能跑，只是不飘词、拿第一节的图当封面。
+
+不用 `HomePage` 的课（Turnery）不受影响。
 
 ## 示意图
 

@@ -30,8 +30,13 @@ export interface LessonMeta {
 export interface Chapter {
   id: string
   title: string
+  /** One sentence. It has two lines on the home page's card (checkChapters keeps it short). */
   summary: string
   icon: LucideIcon
+  /** The lesson whose drawing stands for the chapter on the home page. The first one when left out. */
+  cover?: string
+  /** Five or six words a reader will know after the chapter. They drift over its card on the home page. */
+  terms?: string[]
   lessons: LessonMeta[]
 }
 
@@ -63,7 +68,7 @@ export interface Words {
  */
 export interface CurriculumEn {
   stages?: Record<string, Words>
-  chapters?: Record<string, Words>
+  chapters?: Record<string, Words & { terms?: string[] }>
   lessons?: Record<string, Words & { keywords?: string[] }>
 }
 
@@ -76,7 +81,7 @@ export interface Curriculum {
   lessonPath(key: string): string
   chapterPath(chapterId: string): string
   stageText(stage: Stage, locale: Locale): Words
-  chapterText(chapter: Chapter, locale: Locale): Words
+  chapterText(chapter: Chapter, locale: Locale): Words & { terms?: string[] }
   lessonText(key: string, lesson: LessonMeta, locale: Locale): Words & { keywords?: string[] }
   levelText(level: Level, locale: Locale): string
 }

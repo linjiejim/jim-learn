@@ -38,6 +38,7 @@ export const STAGES: Stage[] = [
         title: "基础",
         summary: "最基本的东西。",
         icon: BookOpen,
+        terms: ["电压", "电流", "电阻", "接地", "回路"],
         lessons: [
           { slug: "first", title: "第一课", summary: "第一课讲什么。", level: "入门", minutes: 10, keywords: ["first"] },
           { slug: "second", title: "第二课", summary: "第二课讲什么。", level: "基础", minutes: 12 },
@@ -54,7 +55,7 @@ export const STAGES: Stage[] = [
   },
 ]
 
-export const curriculum = defineCurriculum(STAGES, { chapters: { basics: { title: "Basics", summary: "The very basics." } }, lessons: { "basics/first": { title: "Lesson one", summary: "What lesson one is about." } } })
+export const curriculum = defineCurriculum(STAGES, { chapters: { basics: { title: "Basics", summary: "The very basics.", terms: ["Voltage", "Current", "Ground", "Loop"] } }, lessons: { "basics/first": { title: "Lesson one", summary: "What lesson one is about." } } })
 
 export const seo = createSeo({
   site: SITE,
@@ -94,10 +95,10 @@ export const ART: NonNullable<CourseOptions["art"]> = {
     }),
 }
 
-export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; art?: CourseOptions["art"]; tutor?: TutorOptions } = {}) {
+export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; art?: CourseOptions["art"]; tutor?: TutorOptions; curriculum?: CourseOptions["curriculum"]; glossary?: CourseOptions["glossary"] } = {}) {
   return defineCourse({
     site: opts.published ? { ...SITE, published: opts.published } : SITE,
-    curriculum,
+    curriculum: opts.curriculum ?? curriculum,
     seo,
     // basics/second is listed but not written; basics/first has English too
     content: {
@@ -111,7 +112,7 @@ export function makeCourse(opts: { accountBase?: string; published?: SiteConfig[
     preview: opts.preview,
     tutor: opts.tutor,
     text: { zh: { search: { placeholder: "搜索测试课" } } },
-    glossary: [
+    glossary: opts.glossary ?? [
       { term: "电压", en: "Voltage", text: "推动电荷的压力。", textEn: "The push behind charge.", lesson: "basics/first" },
       { term: "正弦", en: "Sine", text: "最平滑的周期波形。", lesson: "waves/sine" },
     ],

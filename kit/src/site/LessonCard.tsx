@@ -92,20 +92,42 @@ function Undrawn({ icon: Icon }: { icon: LucideIcon }) {
 
 /**
  * A chapter's drawings, as <LessonCard art> takes them: ask for each lesson by its slug. They are fetched when the
- * page opens; a lesson without one gets the chapter's icon on a blank sheet, a chapter without any gets no canvases.
+ * page opens, or once `wanted`; a lesson without one gets the chapter's icon on a blank sheet, a chapter without any
+ * gets no canvases.
  */
-export function useChapterArt(chapterId: string, icon: LucideIcon): (slug: string) => React.ReactNode {
+export function useChapterArt(chapterId: string, icon: LucideIcon, wanted = true): (slug: string) => React.ReactNode {
   const { art } = useCourse()
   const [fetched, setFetched] = React.useState<{ chapterId: string; art: ChapterArt | undefined }>()
   React.useEffect(() => {
+    if (!wanted) return
     let current = true
     void art.load(chapterId).then((drawings) => current && setFetched({ chapterId, art: drawings }))
     return () => {
       current = false
     }
-  }, [art, chapterId])
+  }, [art, chapterId, wanted])
   if (!art.has(chapterId)) return () => undefined
   const drawings = art.get(chapterId)
   if (!drawings && fetched?.chapterId !== chapterId) return () => null
   return (slug) => drawings?.[slug] ?? <Undrawn icon={icon} />
+}
+
+/**
+ * The one drawing that stands for a chapter (`cover`), for a card among many: fetched when the card, which takes the
+ * ref, comes near the screen. A chapter that has none yet gets its icon on a blank sheet.
+ */
+export function useCoverArt<T extends Element>(chapterId: string, icon: LucideIcon, cover: string): [React.RefObject<T | null>, React.ReactNode] {
+  const ref = React.useRef<T>(null)
+  const [near, setNear] = React.useState(false)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (typeof IntersectionObserver === "undefined") return setNear(true)
+    // a wide page scrolls inside the shell, which rootMargin alone does not reach past
+    const io = new IntersectionObserver(([entry]) => entry!.isIntersecting && setNear(true), { rootMargin: "300px", scrollMargin: "300px" })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  const drawing = useChapterArt(chapterId, icon, near)(cover)
+  return [ref, drawing === undefined ? <Undrawn icon={icon} /> : drawing]
 }

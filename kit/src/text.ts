@@ -64,18 +64,15 @@ const zh = {
   home: {
     start: "开始第一课",
     resume: (title: string) => `继续学习：${title}`,
-    progress: "学习进度",
-    progressCount: (done: number, total: number) => `${done} / ${total} 课`,
-    /** The numbers under the pitch before the first lesson is done. `written` < `lessons` while the course is being written. */
-    stats: (stages: number, lessons: number, written: number, hours: number): [string, string][] => [
-      [String(stages), "个阶段"],
-      written < lessons ? [String(written), `节课已上线，共 ${lessons} 节`] : [String(lessons), "节课"],
-      [`约 ${hours}`, "小时"],
-    ],
+    progressCount: (done: number, total: number) => `学完 ${done} / ${total} 节`,
+    contents: "目录",
+    /** Beside 目录. `written` < `lessons` while the course is being written. */
+    size: (lessons: number, written: number, hours: number) => (written < lessons ? `已上线 ${written} 节，共 ${lessons} 节` : `${lessons} 节，约 ${hours} 小时`),
+    /** Over a reference page's share card. */
     reference: "随手查",
   },
-  /** The other courses in the series, at the end of the home page (MoreCourses). */
-  more: { title: "更多课程", building: "建设中" },
+  /** The other courses in the series: as cards (MoreCourses), or one line at the end of the home page. */
+  more: { title: "更多课程", building: "建设中", series: "同系列的课", comma: "，" },
   notFound: { title: "没有这个页面", backHome: "回到首页" },
   glossary: {
     title: "术语表",
@@ -205,16 +202,12 @@ const en: KitText = {
   home: {
     start: "Start the first lesson",
     resume: (title) => `Continue: ${title}`,
-    progress: "Your progress",
-    progressCount: (done, total) => `${done} / ${total} lessons`,
-    stats: (stages, lessons, written, hours) => [
-      [String(stages), "stages"],
-      written < lessons ? [String(written), `of ${lessons} lessons out`] : [String(lessons), "lessons"],
-      [`~${hours}`, "hours"],
-    ],
+    progressCount: (done, total) => `${done} of ${total} lessons done`,
+    contents: "Contents",
+    size: (lessons, written, hours) => (written < lessons ? `${written} of ${lessons} lessons out` : `${lessons} lessons, about ${hours} hours`),
     reference: "Quick reference",
   },
-  more: { title: "More courses", building: "Coming soon" },
+  more: { title: "More courses", building: "Coming soon", series: "In the same series", comma: ", " },
   notFound: { title: "No such page", backHome: "Back to home" },
   glossary: {
     title: "Glossary",
