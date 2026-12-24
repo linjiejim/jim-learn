@@ -2,6 +2,7 @@ import * as React from "react"
 import type { MDXComponents } from "mdx/types"
 import { createAccountStore, type AccountStore } from "./account/store.ts"
 import { defineCurriculum, type Curriculum } from "./curriculum.ts"
+import { createDrawings, type ChapterArt, type Drawings } from "./drawings.ts"
 import type { GlossaryEntry } from "./glossary.ts"
 import { configureLabColors, type LabColors } from "./lab/colors.ts"
 import { DEFAULT_LOCALE, localeOf, withLocale, type Locale, type Localized, type Published } from "./locale.ts"
@@ -35,6 +36,8 @@ export interface CourseOptions {
   content?: Modules
   /** import.meta.glob("/src/films/*\/*\/Film.tsx"): the narrated film at the top of a lesson. */
   films?: Modules
+  /** import.meta.glob("/src/art/*.tsx"): the drawings on the chapter page's cards, one file per chapter (drawings.ts). */
+  art?: Record<string, () => Promise<{ default: ChapterArt }>>
   /** import.meta.env.VITE_ACCOUNT_BASE. Empty: sign-in is off, the site is local-only. */
   accountBase?: string
   /** import.meta.env.VITE_ACCOUNT_APP, when a test or a preview uses another id than site.accountApp. */
@@ -86,6 +89,8 @@ export interface Course {
   preloadWhenIdle(keys: string[], locale?: Locale): () => void
   /** The film for a lesson, or null. Films are narrated in Chinese; other languages get none until they have their own. */
   lessonFilm(key: string, locale?: Locale): React.LazyExoticComponent<React.ComponentType> | null
+  /** The drawings on the chapter page's cards, fetched a chapter at a time. */
+  art: Drawings
   /** The kit's words with the course's changes, in a language. */
   text(locale: Locale): KitText
   extraMdx: MDXComponents
@@ -171,6 +176,7 @@ export function defineCourse(opts: CourseOptions): Course {
       }
       return film
     },
+    art: createDrawings(opts.art),
     text: (locale) => texts[locale],
     extraMdx: opts.mdx ?? {},
     glossary: opts.glossary ?? [],

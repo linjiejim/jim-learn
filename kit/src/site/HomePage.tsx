@@ -89,7 +89,7 @@ export function HomePage({ title, lead, demo, demoHeight = 380, shortcuts = [] }
                 const done = progress.chapterCount(chapter)
                 const chapterWords = chapterText(chapter, locale)
                 return (
-                  <Link key={chapter.id} to={to(chapterPath(chapter.id))} className="flex flex-col rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
+                  <Link key={chapter.id} to={to(chapterPath(chapter.id))} onPointerEnter={() => void course.art.load(chapter.id)} onFocus={() => void course.art.load(chapter.id)} className="flex flex-col rounded-lg border p-4 transition-colors duration-(--duration-fast) hover:border-input hover:bg-accent">
                     <div className="flex items-center gap-2">
                       <chapter.icon className="size-5 text-muted-foreground" />
                       <h3 className="flex-1 text-heading font-semibold">{chapterWords.title}</h3>

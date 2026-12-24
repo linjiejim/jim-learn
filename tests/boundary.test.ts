@@ -41,6 +41,11 @@ describe("entry boundaries", () => {
     expect(g.packages.filter((p) => /^(@mdx-js\/react|katex)$/.test(p))).toEqual([])
   })
 
+  it("kit/src/testing/art.tsx needs React only: a course without MDX and testing-library can check its drawings", () => {
+    const g = graph("kit/src/testing/art.tsx")
+    expect(g.packages.filter((p) => /^(@mdx-js\/react|katex|@testing-library\/react|vitest)$/.test(p))).toEqual([])
+  })
+
   for (const entry of ["kit/src/config.ts", "kit/src/vite.ts"]) {
     it(`${entry} stays loadable in plain Node (no React, no DOM)`, () => {
       const g = graph(entry)

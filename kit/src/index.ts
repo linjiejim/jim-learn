@@ -5,7 +5,8 @@
  *
  * jim-learn/kit/shell is the same minus the lesson pages and MDX: for a course that takes only the shell.
  * Sub-entries: jim-learn/kit/ui (jim-uiux components), /lib (cn, appearance, strings), /lab (the widget toolkit),
- * /films (film player and stage tools), /config (no React, for Node), /vite, /og, /testing, /styles.css.
+ * /films (film player and stage tools), /art (what the chapter page's drawings are made of), /config (no React,
+ * for Node), /vite, /og, /testing, /styles.css.
  */
 export * from "./config.ts"
 export { CourseProvider, LocaleContext, LocalePathContext, defineCourse, useCopy, useCourse, useKitText, useLocale, useLocalePath, useOptionalCourse, type Course, type CourseOptions, type LessonText } from "./course.tsx"
@@ -16,6 +17,8 @@ export { Figure, HeadingIdContext, Note, Tip, TocContext, Warn, mdxComponents } 
 export { BrandMark, Shell, SidebarToggle, useShellLayout, type NavPage, type SearchGroup, type ShellLayout, type ShellProps, type WideOptions } from "./site/Shell.tsx"
 export { LessonPage, useMdxComponents } from "./site/LessonPage.tsx"
 export { ChapterPage } from "./site/ChapterPage.tsx"
+export { LessonCard, LessonCards, useChapterArt, type LessonCardProps } from "./site/LessonCard.tsx"
+export type { ChapterArt, Drawings } from "./drawings.ts"
 export { HomePage, type HomePageProps, type Shortcut } from "./site/HomePage.tsx"
 export { MoreCourses } from "./site/MoreCourses.tsx"
 export { GlossaryPage } from "./site/GlossaryPage.tsx"

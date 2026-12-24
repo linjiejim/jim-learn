@@ -1,11 +1,13 @@
 /*
  * A small course for the kit's own tests: two stages, three chapters, a lesson not written yet, a glossary,
- * English words for one chapter. Lesson "text" is a plain component standing in for compiled MDX.
+ * English words for one chapter, drawings for two chapters. Lesson "text" is a plain component standing in for
+ * compiled MDX.
  */
 import type * as React from "react"
 import { useMDXComponents } from "@mdx-js/react"
 import { BookOpen, Cpu, Waves } from "lucide-react"
-import { createSeo, defineCourse, defineCurriculum, type SiteConfig, type Stage } from "../src/index.ts"
+import { createSeo, defineCourse, defineCurriculum, type CourseOptions, type SiteConfig, type Stage } from "../src/index.ts"
+import { Axes, Curve } from "../src/art/index.ts"
 import type { TutorOptions } from "../src/tutor/types.ts"
 
 export const SITE: SiteConfig = {
@@ -76,7 +78,23 @@ function lesson(title: string): () => Promise<{ default: React.ComponentType }> 
   return () => Promise.resolve({ default: Content })
 }
 
-export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; tutor?: TutorOptions } = {}) {
+/** Every written lesson of 基础 and 波 has a drawing; 芯片 has no file yet. */
+export const ART: NonNullable<CourseOptions["art"]> = {
+  "/src/art/basics.tsx": () => Promise.resolve({ default: { first: <circle cx={160} cy={90} r={40} data-testid="first-drawing" /> } }),
+  "/src/art/waves.tsx": () =>
+    Promise.resolve({
+      default: {
+        sine: (
+          <>
+            <Axes x={24} y={24} w={272} h={132} />
+            <Curve x={24} y={24} w={272} h={132} to={2 * Math.PI} f={(t) => 0.5 + 0.4 * Math.sin(t)} />
+          </>
+        ),
+      },
+    }),
+}
+
+export function makeCourse(opts: { accountBase?: string; published?: SiteConfig["published"]; preview?: boolean; art?: CourseOptions["art"]; tutor?: TutorOptions } = {}) {
   return defineCourse({
     site: opts.published ? { ...SITE, published: opts.published } : SITE,
     curriculum,
@@ -88,6 +106,7 @@ export function makeCourse(opts: { accountBase?: string; published?: SiteConfig[
       "/src/content/waves/sine.mdx": lesson("正弦"),
       "/src/content/chips/gates.mdx": lesson("门电路"),
     },
+    art: opts.art ?? ART,
     accountBase: opts.accountBase,
     preview: opts.preview,
     tutor: opts.tutor,

@@ -58,6 +58,10 @@
       "types": "./dist/kit/src/tutor/index.d.ts",
       "default": "./dist/kit/src/tutor/index.js"
     },
+    "./kit/art": {
+      "types": "./dist/kit/src/art/index.d.ts",
+      "default": "./dist/kit/src/art/index.js"
+    },
     "./kit/vite": {
       "types": "./dist/kit/src/vite.d.ts",
       "default": "./dist/kit/src/vite.js"
@@ -69,6 +73,10 @@
     "./kit/testing": {
       "types": "./dist/kit/src/testing/index.d.ts",
       "default": "./dist/kit/src/testing/index.js"
+    },
+    "./kit/testing/art": {
+      "types": "./dist/kit/src/testing/art.d.ts",
+      "default": "./dist/kit/src/testing/art.js"
     },
     "./kit/testing/setup": {
       "types": "./dist/kit/src/testing/setup.d.ts",

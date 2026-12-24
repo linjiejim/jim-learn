@@ -1,7 +1,7 @@
 /*
- * The layout check, run inside the page (jim-learn-audit hands it to the browser with page.evaluate, so it must be
- * self-contained: no imports, no outer variables). It walks the lessons by pushing their addresses into the
- * running app, like a click in the sidebar would.
+ * The layout checks, run inside the page (jim-learn-audit hands each to the browser with page.evaluate, so they must
+ * be self-contained: no imports, no outer variables). They walk the lessons and the chapters by pushing their
+ * addresses into the running app, like a click in the sidebar would.
  */
 export interface AuditResult {
   key: string
@@ -84,6 +84,10 @@ export async function auditLessons(keys: string[]): Promise<AuditResult[]> {
     // wait for this lesson's page (the previous one's widgets are still in the DOM for a moment), then for its body
     const here = () => location.pathname === path && document.querySelector(`[data-lesson="${key}"]`)
     for (let i = 0; i < 60 && !here(); i++) await sleep(50)
+    if (!here()) {
+      out.push({ key, widgets: 0, draft: false, issues: ["the page never opened"] })
+      continue
+    }
     const draft = () => !!document.querySelector(`[data-lesson="${key}"] [data-draft]`)
     for (let i = 0; i < 60 && !document.querySelector("article.lesson [data-lab]") && !draft(); i++) await sleep(100)
     if (draft()) {
@@ -105,6 +109,53 @@ export async function auditLessons(keys: string[]): Promise<AuditResult[]> {
     }
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) issues.add("page scrolls sideways")
     out.push({ key, widgets: labs.length, draft: false, issues: [...issues] })
+  }
+  return out
+}
+
+/**
+ * The chapter pages: every drawing on the cards has come, keeps its words apart from each other, and stays inside its
+ * canvas (what runs off it is cut away); the page doesn't scroll sideways.
+ */
+export async function auditChapters(ids: string[]): Promise<{ id: string; drawings: number; issues: string[] }[]> {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const out: { id: string; drawings: number; issues: string[] }[] = []
+  for (const id of ids) {
+    const path = `/learn/${id}`
+    history.pushState({}, "", path)
+    dispatchEvent(new PopStateEvent("popstate"))
+    // this chapter's cards (the previous page is still in the DOM for a moment), then their drawings; a chapter without
+    // drawings has no canvases
+    const cards = () => [...document.querySelectorAll<HTMLElement>("main ol > li")].filter((li) => li.querySelector(`a[href*="${path}/"]`))
+    for (let i = 0; i < 60 && !cards().length; i++) await sleep(50)
+    const canvases = () => cards().flatMap((card) => [...card.querySelectorAll<SVGSVGElement>("svg[data-art]")])
+    for (let i = 0; i < 60 && canvases().some((svg) => !svg.childElementCount); i++) await sleep(50)
+    await document.fonts.ready
+    const issues = new Set<string>()
+    if (!cards().length) issues.add("the page never opened")
+    for (const card of cards()) {
+      const svg = card.querySelector<SVGSVGElement>("svg[data-art]")
+      if (!svg) continue
+      const lesson = card.querySelector("a")!.getAttribute("href")!.split("/").pop()
+      if (!svg.childElementCount) issues.add(`[${lesson}] the drawing never came`)
+      const edge = svg.getBoundingClientRect()
+      const outside = (r: DOMRect) => r.left < edge.left - 1 || r.right > edge.right + 1 || r.top < edge.top - 1 || r.bottom > edge.bottom + 1
+      for (const el of svg.querySelectorAll<SVGGraphicsElement>("path, rect, circle, ellipse, line, polyline, polygon, text")) {
+        if (el.closest("defs, clipPath, mask, pattern, [clip-path], [mask]")) continue
+        const r = el.getBoundingClientRect()
+        if ((r.width || r.height) && outside(r)) issues.add(`[${lesson}] outside the canvas: ${el.tagName === "text" ? `"${el.textContent}"` : `<${el.tagName}>`}`)
+      }
+      const words = [...svg.querySelectorAll("text")].map((el) => ({ text: el.textContent ?? "", r: el.getBoundingClientRect() })).filter((w) => w.text.trim())
+      words.forEach((a, i) => {
+        for (const b of words.slice(i + 1)) {
+          const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
+          const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+          if (w > 2 && h > 3 && w * h > Math.min(a.r.width * a.r.height, b.r.width * b.r.height) * 0.15) issues.add(`[${lesson}] overlap: "${a.text}" × "${b.text}"`)
+        }
+      })
+    }
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) issues.add("page scrolls sideways")
+    out.push({ id, drawings: canvases().length, issues: [...issues] })
   }
   return out
 }

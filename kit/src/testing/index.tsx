@@ -1,7 +1,7 @@
 /*
  * jim-learn/kit/testing: what every course's tests share. Rendering a kit page at an address inside the course,
  * the lesson smoke check (renders, has sections, widgets and quizzes, survives every control pushed to both
- * ends), and the share-card manifest check. jsdom shims: jim-learn/kit/testing/setup.
+ * ends), the check of the chapter page's drawings, and the share-card manifest check. jsdom shims: jim-learn/kit/testing/setup.
  *
  * The design guards and the theme contrast check stay jim-uiux's files in each course (src/tests/design): they come
  * from jim-uiux, not from the course series. A course on the kit points their themeFiles at the kit's theme.
@@ -104,6 +104,7 @@ export function checkLesson(container: HTMLElement, { minQuizzes = 1, lastHeadin
   return problems
 }
 
+export { checkArt } from "./art.tsx"
 export { isDraftPage }
 
 /**
