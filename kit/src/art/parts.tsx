@@ -130,16 +130,35 @@ export function Axes({ x, y, w, h, tone = "soft" }: { x: number; y: number; w: n
   return <Line d={`M${x} ${y}V${y + h}H${x + w}`} tone={tone} width={STROKE.join} />
 }
 
+/** [how far along the box, the formula's value there] */
+type Sample = [t: number, value: number]
+const inBox = (v: number) => v >= 0 && v <= 1
+
+/**
+ * What to put between two samples that jump from under the box to over it, or back: a point inside, when the line
+ * really passes through; a gap, when it doesn't (either side of a pole).
+ */
+function between(at: (t: number) => Sample, a: Sample, b: Sample): Sample[] {
+  if (inBox(a[1]) || inBox(b[1]) || a[1] > 1 === b[1] > 1) return []
+  for (let i = 0; i < 40; i++) {
+    const mid = at((a[0] + b[0]) / 2)
+    if (inBox(mid[1])) return [mid]
+    if (mid[1] > 1 === a[1] > 1) a = mid
+    else b = mid
+  }
+  return [[a[0], Number.NaN]]
+}
+
 /**
  * The stretches of a formula's line that lie between the bottom (0) and the top (1), each ending on the edge it
  * crosses. Where the formula has no value (a division by zero) the line breaks off.
  */
-function visible(points: [number, number][]) {
-  const out: [number, number][][] = []
+function visible(points: Sample[]) {
+  const out: Sample[][] = []
   points.slice(1).forEach(([t1, v1], i) => {
     const [t0, v0] = points[i]
     if (!Number.isFinite(v0) || !Number.isFinite(v1) || Math.max(v0, v1) < 0 || Math.min(v0, v1) > 1) return
-    const cut = ([t, v]: [number, number]): [number, number] => {
+    const cut = ([t, v]: Sample): Sample => {
       const edge = Math.max(0, Math.min(1, v))
       return edge === v ? [t, v] : [t0 + ((t1 - t0) * (edge - v0)) / (v1 - v0), edge]
     }
@@ -159,7 +178,9 @@ function visible(points: [number, number][]) {
  * of the box) to 1 (the top); what lies outside the box isn't drawn.
  */
 export function Curve({ x, y, w, h, f, from = 0, to = 1, steps = 64, color = INK, tone = "ink", width = STROKE.subject, dash, area }: { x: number; y: number; w: number; h: number; f: (t: number) => number; from?: number; to?: number; steps?: number; color?: string; tone?: Tone; width?: number; dash?: boolean; /** Tint what is under it. */ area?: boolean }) {
-  const lines = visible(range(steps + 1).map((i) => [i / steps, f(from + ((to - from) * i) / steps)])).map((run) => run.map(([t, v]) => [round(x + w * t), round(y + h * (1 - v))]))
+  const at = (t: number): Sample => [t, f(from + (to - from) * t)]
+  const samples = range(steps + 1).map((i) => at(i / steps))
+  const lines = visible(samples.flatMap((p, i) => (i < steps ? [p, ...between(at, p, samples[i + 1])] : [p]))).map((run) => run.map(([t, v]) => [round(x + w * t), round(y + h * (1 - v))]))
   const d = lines.map((run) => `M${run.map((p) => p.join(" ")).join("L")}`).join("")
   return (
     <>
