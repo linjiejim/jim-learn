@@ -1,6 +1,6 @@
 {
   "name": "jim-learn",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Jim 的课程系列共用的部分：账号中心（account.jimlin.me）、站点用的客户端核心、课程登记表、课程总入口，以及各门课共用的底座 kit",
   "license": "MIT",
   "author": "Lin Jie (linjiejim)",
@@ -54,6 +54,10 @@
       "types": "./dist/kit/src/films/index.d.ts",
       "default": "./dist/kit/src/films/index.js"
     },
+    "./kit/art": {
+      "types": "./dist/kit/src/art/index.d.ts",
+      "default": "./dist/kit/src/art/index.js"
+    },
     "./kit/vite": {
       "types": "./dist/kit/src/vite.d.ts",
       "default": "./dist/kit/src/vite.js"
@@ -65,6 +69,10 @@
     "./kit/testing": {
       "types": "./dist/kit/src/testing/index.d.ts",
       "default": "./dist/kit/src/testing/index.js"
+    },
+    "./kit/testing/art": {
+      "types": "./dist/kit/src/testing/art.d.ts",
+      "default": "./dist/kit/src/testing/art.js"
     },
     "./kit/testing/setup": {
       "types": "./dist/kit/src/testing/setup.d.ts",

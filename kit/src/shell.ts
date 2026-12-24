@@ -7,5 +7,7 @@ export { CourseProvider, LocaleContext, LocalePathContext, defineCourse, useCopy
 export { BrandMark, Shell, SidebarToggle, useShellLayout, type NavPage, type SearchGroup, type ShellLayout, type ShellProps, type WideOptions } from "./site/Shell.tsx"
 export { NotFoundPage } from "./site/NotFound.tsx"
 export { MoreCourses } from "./site/MoreCourses.tsx"
+export { LessonCard, LessonCards, useChapterArt, type LessonCardProps } from "./site/LessonCard.tsx"
+export type { ChapterArt, Drawings } from "./drawings.ts"
 export { ShareButton } from "./site/ShareButton.tsx"
 export { AccountDialog } from "./account/AccountDialog.tsx"
