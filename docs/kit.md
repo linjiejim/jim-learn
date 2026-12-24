@@ -31,6 +31,7 @@
 | `jim-learn-audit [--url …] [--prefix 章/] [--width 1280,390]` | 版面检查：每节已写的课，桌面和手机宽度各一遍，查文字重叠、出界、卡片溢出、NaN、整页横向滚动；再看每个章节页，示意图有没有画出画布、字有没有叠在一起。要开着开发服务器 |
 | `jim-learn-og cards [--all]` | 画每页的分享卡到 `public/og/`，只画改过的；不用开发服务器 |
 | `jim-learn-og site [--url …]` | 首页分享卡 `public/og.png` 和 `apple-touch-icon.png`，要开着开发服务器 |
+| `jim-learn-og readme [--url …]` | README 里的首页和章节卡片截图 `docs/images/home-*.png`、`chapters-*.png`，亮暗各一，双语的课每种语言一套；要开着开发服务器，改了首页就重拍 |
 | `jim-learn-films build <片目录>…` | 配音动画：合成人声、放音效、混音、响度自检，写 `audio.mp3` 和 `timing.json` |
 | `jim-learn-films frames <章>/<课> [--dark …]` | 一张帧表截图，并查出画面外和重叠的字 |
 | `jim-learn-films voices` / `say` | MiniMax 的音色列表、试读一句 |

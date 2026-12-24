@@ -3,8 +3,9 @@
  * `jim-learn-og` runs these for a course; a course with special needs can call them from its own script.
  *
  *   drawCards       public/og/<page path>.png, 1200 × 630, one per page from one template; no dev server needed
- *   drawSiteImages  public/og.png (the home page's first screen with the brand on top) and
- *                   public/apple-touch-icon.png, from the running dev server
+ *   drawSiteImages  public/og.png (the home page's opening) and public/apple-touch-icon.png, from the running dev
+ *                   server
+ *   drawReadme      docs/images/home-*.png and chapters-*.png, what the README shows, from the running dev server
  *
  * The card template is the series' design: change it here, bump OG_TEMPLATE (seo.ts), and every course's
  * `npm test` asks for a redraw. Node only. The colours below are an image's, drawn outside the theme.
@@ -152,8 +153,26 @@ export async function drawCards({ root, seo, icons = {}, all = false, log = cons
 }
 
 /**
- * The site's share card (public/og.png; public/og-en.png too when English is published) — the home page's first
- * screen, light, with the brand on top — and the home-screen icon (public/apple-touch-icon.png, the mark full
+ * The home page as a stranger opening the link sees it: a first visit, nothing moving, its opening's own code and the
+ * fonts there. Needs the dev server at `url`.
+ */
+async function openHome(browser: Awaited<ReturnType<typeof chrome>>, address: string, { width, height, theme = "light", scale = 1 }: { width: number; height: number; theme?: "light" | "dark"; scale?: number }) {
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce", deviceScaleFactor: scale, locale: /\/en\/?$/.test(address) ? "en-US" : "zh-CN" })
+  await page.goto(address)
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  const opening = page.locator('[data-home="opening"]')
+  await opening.waitFor()
+  // the opening is fetched on its own: until then a skeleton keeps its place
+  await opening.locator("button, svg, canvas").first().waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(600)
+  return page
+}
+
+/**
+ * The site's share card (public/og.png; public/og-en.png too when English is published), the home page's opening in
+ * light with nothing in the bar but the brand, and the home-screen icon (public/apple-touch-icon.png, the mark full
  * bleed; iOS rounds the corners). Needs the dev server at `url`.
  */
 export async function drawSiteImages({ root, site, url = `http://localhost:${site.devPort}`, log = console.log }: { root: string; site: SiteConfig; url?: string; log?: (line: string) => void }) {
@@ -163,32 +182,18 @@ export async function drawSiteImages({ root, site, url = `http://localhost:${sit
     const shots: [string, string][] = [["/", site.image]]
     if (publishedOf(site).en && site.imageEn) shots.push([withLocale("/", "en"), site.imageEn])
     for (const [path, file] of shots) {
-      // a first visit, light, no motion: the page a stranger opening the link would see
-      const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, colorScheme: "light", reducedMotion: "reduce" })
-      await page.goto(url + path)
-      await page.evaluate(() => localStorage.clear())
-      await page.reload()
-      await page.waitForSelector("h1")
-      await page.evaluate(() => document.fonts.ready)
-      // the card is the page, not the app: no sidebar, the name where the sidebar's brand was
-      await page.addStyleTag({ content: "aside { display: none !important }" })
-      await page.evaluate(
-        ([mark, name]) => {
-          const h1 = document.querySelector("h1")!
-          const brand = document.createElement("div")
-          brand.style.cssText = "display:flex;align-items:center;gap:10px;margin-bottom:28px;font-size:22px;font-weight:600"
-          brand.innerHTML = `<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect width="24" height="24" rx="6" fill="currentColor"/><path d="${mark}" fill="none" stroke="var(--background)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>${name}`
-          h1.before(brand)
-          // just the hero, centred top to bottom: nothing half-cut at the edge
-          const hero = h1.closest(".grid") as HTMLElement
-          for (let el = hero.nextElementSibling as HTMLElement | null; el; el = el.nextElementSibling as HTMLElement | null) el.style.display = "none"
-          const boxes = [...hero.children].map((c) => c.getBoundingClientRect())
-          const top = Math.min(...boxes.map((b) => b.top))
-          const bottom = Math.max(...boxes.map((b) => b.bottom))
-          hero.style.marginTop = `${(window.innerHeight - (bottom - top)) / 2 - top}px`
-        },
-        [site.mark, site.name],
-      )
+      const page = await openHome(browser, url + path, { width: 1200, height: 630 })
+      // the picture, not the page: no buttons in the bar, and the opening shrunk to what is left under it
+      await page.addStyleTag({ content: '[data-home="bar"] :is(a, button) { visibility: hidden }' })
+      await page.evaluate(() => {
+        const opening = document.querySelector('[data-home="opening"]') as HTMLElement
+        opening.style.padding = "0"
+        const room = window.innerHeight - opening.getBoundingClientRect().top - 28
+        const fit = Math.min(1, room / opening.offsetHeight)
+        opening.style.zoom = String(fit)
+        // what it takes once shrunk: a picture with a width of its own doesn't follow the rest
+        opening.style.marginTop = `${(room - opening.getBoundingClientRect().height) / 2 / fit}px`
+      })
       await page.waitForTimeout(400)
       await page.screenshot({ path: join(pub, file) })
       log(join(pub, file))
@@ -198,6 +203,41 @@ export async function drawSiteImages({ root, site, url = `http://localhost:${sit
     await icon.setContent(`<body style="margin:0;background:#1a1a1a"><svg viewBox="-1.5 -1.5 27 27" width="180" height="180"><path d="${site.mark}" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></body>`)
     await icon.screenshot({ path: join(pub, "apple-touch-icon.png") })
     log(join(pub, "apple-touch-icon.png"))
+  } finally {
+    await browser.close()
+  }
+}
+
+/**
+ * What the README shows of the site, under docs/images: `home` (the opening, bar and all) and `chapters` (the first
+ * three rows of cards, the pointer on one of them), each in light and dark for <picture>; a course with English
+ * published gets a set per language, `home-zh-light.png`. Needs the dev server at `url`.
+ */
+export async function drawReadme({ root, site, url = `http://localhost:${site.devPort}`, log = console.log }: { root: string; site: SiteConfig; url?: string; log?: (line: string) => void }) {
+  const dir = join(root, "docs/images")
+  fs.mkdirSync(dir, { recursive: true })
+  const both = publishedOf(site).en
+  const browser = await chrome()
+  try {
+    for (const locale of both ? (["zh", "en"] as const) : (["zh"] as const))
+      for (const theme of ["light", "dark"] as const) {
+        const name = (what: string) => join(dir, `${what}${both ? `-${locale}` : ""}-${theme}.png`)
+        const page = await openHome(browser, url + withLocale("/", locale), { width: 1280, height: 1000, theme, scale: 1.5 })
+        const opening = (await page.locator('[data-home="opening"]').boundingBox())!
+        await page.screenshot({ path: name("home"), clip: { x: 0, y: 0, width: 1280, height: Math.min(1000, opening.y + opening.height + 48) } })
+        log(name("home"))
+        // the page scrolls inside the shell: a window tall enough shows the cards without scrolling
+        await page.setViewportSize({ width: 1280, height: 2600 })
+        const cards = page.locator('[data-home="chapters"]')
+        await page.waitForFunction(() => [...document.querySelectorAll("[data-home=chapters] svg[data-art]")].slice(0, 9).every((svg) => svg.childElementCount))
+        await cards.locator("a").nth(4).hover()
+        await page.waitForTimeout(1200)
+        const box = (await cards.boundingBox())!
+        const last = (await cards.locator("li").nth(8).boundingBox()) ?? (await cards.locator("li").last().boundingBox())!
+        await page.screenshot({ path: name("chapters"), clip: { x: box.x - 24, y: box.y - 16, width: box.width + 48, height: last.y + last.height - box.y + 24 } })
+        log(name("chapters"))
+        await page.close()
+      }
   } finally {
     await browser.close()
   }

@@ -39,7 +39,7 @@ export function HomePage({ title, lead, demo, demoHeight = 380, point, links = [
     <div className="min-h-full">
       <HomeHeader links={links} />
       <main className="mx-auto w-full max-w-5xl px-4 sm:px-8">
-        <section className="pt-8 text-center sm:pt-14">
+        <section data-home="opening" className="pt-8 text-center sm:pt-14">
           <h1 className="text-balance text-display font-semibold sm:text-hero">{title}</h1>
           <p className="mt-3 text-balance text-reading text-muted-foreground">{lead}</p>
           <div className="mt-8 sm:mt-12">
@@ -56,7 +56,7 @@ export function HomePage({ title, lead, demo, demoHeight = 380, point, links = [
           {progress.started && <p className="tabular mt-3 text-small text-muted-foreground">{t.home.progressCount(progress.count, progress.written)}</p>}
         </section>
 
-        <section aria-labelledby="contents" className="pb-24">
+        <section data-home="chapters" aria-labelledby="contents" className="pb-24">
           <h2 id="contents" className="text-title font-semibold">
             {t.home.contents}
             <span className="tabular ml-2 text-body font-normal text-muted-foreground">{t.home.size(LESSONS.length, progress.written, hours)}</span>
@@ -75,7 +75,7 @@ function HomeHeader({ links }: { links: { to: string; label: string }[] }) {
   const to = useLocalePath()
   const t = useKitText()
   return (
-    <header className="flex h-14 items-center gap-1 px-3 sm:px-5">
+    <header data-home="bar" className="flex h-14 items-center gap-1 px-3 sm:px-5">
       <SidebarToggle />
       <span className="ml-1 flex items-center gap-2 text-body font-semibold">
         <BrandMark className="size-5" />
