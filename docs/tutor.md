@@ -32,6 +32,11 @@ export const course = defineCourse({
     sources: `${import.meta.env.BASE_URL}lesson-source`,  // 课文原文从哪取，配 vite.config.ts 里的 lessonSources()
     mermaid: () => import("mermaid"),                // 可选：回答里可以画流程图、时序图
     trial: true,                                     // 可选：登录的读者可以用试用额度
+    think: {                                         // 可选：哪些问题默认深入思考，和开关旁边那句话
+      when: ({ text, path, lesson, previous }) => path === "/circuits" || /画/.test(text),
+      note: { zh: "画电路建议开着，更准", en: "Better for drawing circuits" },
+    },
+    suggest: (page, locale) => undefined,            // 可选：某些页面上先提示问什么；返回 undefined 用 kit 自带的
     customEndpoint: import.meta.env.DEV,             // 开发时可以把接口地址改到本机的假服务端
   },
 })
@@ -58,6 +63,7 @@ npm install mermaid   # 只有给了 tutor.mermaid 才需要
 
 要注意的几件事：
 
+- **`think.when` 每敲一个字都会跑一次**，只看文字，别做计算。`previous` 是助教上一次的回答，「再加个二极管」这种话要靠它才认得出是在改图。页面上的组件自己提问时可以直接定：`course.tutor.ask(text, quotes, { think: false })`。
 - **`sources` 配 `lessonSources()` 插件。** 插件把每节课的原文（去掉 import / export 行）写成站点里的文本文件：`src/content/<章>/<课>.mdx` → `<base>lesson-source/<章>/<课>.txt`，英文是 `<课>.en.txt`。问到一节课时才取那一个文件，任何打包文件里都没有它。开发服务器每次请求现读，改了课文马上生效。（Vite 自带的 `?raw` 在这里拿不到原文：MDX 插件会编译所有以 `.mdx` 结尾的模块，不管后面带什么查询参数。）没给 `sources` 的课、不是课程页的页面、文件取不到的时候，带给模型的是页面上能看到的文字。
 - **`load` 必须是课程自己写的动态 import。** 这样助教用到的包只有开了助教的课才需要装；外壳里不出现对它们的任何引用。
 - 课程自己的页面想让读者能选中提问，不用做什么：外壳给页面内容区加了标记，整个内容区都能选。不想被选中、也不想让助教读到的区域，加 `data-tutor-skip`。实验卡片（`<Lab>`）本来就只读名字、不读里面的数字和控件。
@@ -94,7 +100,7 @@ npm install mermaid   # 只有给了 tutor.mermaid 才需要
 - **系统消息**：助教是谁、怎么回答、格式和可用的块、课程的约定、课程目录（标题和地址），最后是当前页面的原文。同一页上每次提问这一段都一样，服务商的前缀缓存从第二问起按缓存价算。
 - **每个问题**：读者正在看的小节、引用的原文、问题本身。这些会变，所以不进系统消息。
 - **历史**：最近 8 轮，失败的那一轮不带。
-- 默认不让模型思考，回答快；输入框旁的「深入思考」打开后才开，这个选择会记住。
+- 默认不让模型思考，回答快；输入框旁的「深入思考」打开后才开，这个选择会记住。课程可以指出哪些问题值得多想（`tutor.think`）：问到这类问题时，输入框下面出现一个完整的开关和一句理由，默认开着；读者关掉也会记住，和平时那个开关分开记。
 
 DeepSeek 的型号和价格写在 `kit/src/tutor/provider.ts`（2026-12-24 核对：`deepseek-flash`，高峰时段每百万 token 输入 2 元、命中缓存 0.04 元、输出 8 元，其余时段减半）。价格变了改那里；界面上的花费写的是「约」。
 

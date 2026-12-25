@@ -321,6 +321,110 @@ $$\text{斜率} = \frac{\Delta I}{\Delta V}$$
   })
 })
 
+describe("questions worth thinking hard about", () => {
+  const drawing: TutorOptions["think"] = { when: ({ text, path, previous }) => path === "/bench" || /画/.test(text) || (/改/.test(text) && !!previous?.includes("图")), note: { zh: "画图建议开着", en: "Better for drawings" } }
+  const BENCH: PageContext = { path: "/bench", title: "台子" }
+  beforeEach(async () => {
+    course = makeCourse({ tutor: { ...options, think: drawing } })
+    await withKey()
+  })
+  const sent = (asked: Asked[]) => asked.map((a) => a.body.thinking?.type)
+
+  it("shows the switch, on, with the course's reason, while such a question is being typed", async () => {
+    const asked: Asked[] = []
+    renderPanel(model("好", asked))
+    const input = await screen.findByPlaceholderText("问点什么…")
+    expect(screen.queryByRole("switch")).toBeNull()
+    // the ordinary question keeps the small button, off
+    expect(screen.getByRole("button", { name: "深入思考" }).getAttribute("aria-pressed")).toBe("false")
+    fireEvent.change(input, { target: { value: "画一张电路" } })
+    expect(screen.getByRole("switch", { name: "深入思考" }).getAttribute("aria-checked")).toBe("true")
+    expect(screen.getByText("画图建议开着")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "深入思考" })).toBeNull()
+    fireEvent.keyDown(input, { key: "Enter" })
+    await answered()
+    await ask("为什么？")
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(sent(asked)).toEqual(["enabled", "disabled"])
+  })
+
+  it("goes by the page, and by the answer before it", async () => {
+    const asked: Asked[] = []
+    const view = renderPanel(model("好", asked), BENCH)
+    expect((await screen.findByRole("switch")).getAttribute("aria-checked")).toBe("true")
+    view.unmount()
+    renderPanel(model("这是图", asked))
+    await ask("改一下")
+    await answered()
+    await ask("再改一下")
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(sent(asked)).toEqual(["disabled", "enabled"])
+  })
+
+  it("remembers being turned off, apart from the switch for everything else", async () => {
+    const asked: Asked[] = []
+    const view = renderPanel(model("好", asked), BENCH)
+    fireEvent.click(await screen.findByRole("switch"))
+    await ask("画")
+    await answered()
+    view.unmount()
+    renderPanel(model("好", asked), BENCH)
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"))
+    cleanup()
+    // the ordinary one, turned on, doesn't turn this one back on
+    renderPanel(model("好", asked))
+    fireEvent.click(await screen.findByRole("button", { name: "深入思考" }))
+    await ask("为什么？")
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(sent(asked)).toEqual(["disabled", "enabled"])
+  })
+
+  it("lets whoever asks from the page settle it", async () => {
+    const asked: Asked[] = []
+    renderPanel(model("好", asked), BENCH)
+    await screen.findByRole("switch")
+    act(() => course.tutor!.ask("R1 是干嘛的？", [], { think: false }))
+    await answered()
+    act(() => course.tutor!.ask("把它改好"))
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(sent(asked)).toEqual(["disabled", "enabled"])
+  })
+
+  it("retries a question the way it would be asked", async () => {
+    const asked: Asked[] = []
+    renderPanel(model("好", asked))
+    await ask("画一张")
+    fireEvent.click(await answered())
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(sent(asked)).toEqual(["enabled", "enabled"])
+  })
+
+  it("says that it takes a while", async () => {
+    let finish = () => {}
+    const slow = (() => new Promise<Response>((resolve) => (finish = () => resolve(new Response("data: [DONE]\n\n"))))) as typeof fetch
+    renderPanel(slow, BENCH)
+    await screen.findByRole("switch")
+    await ask("画一张")
+    expect(await screen.findByText(/正在深入思考/)).toBeTruthy()
+    act(() => finish())
+  })
+})
+
+describe("what to ask first", () => {
+  beforeEach(withKey)
+
+  it("is the course's own on the pages it names, and the kit's elsewhere", async () => {
+    const asked: Asked[] = []
+    course = makeCourse({ tutor: { ...options, suggest: (page) => (page.path === "/bench" ? [{ label: "继电器", prompt: "单片机怎么控制继电器？" }] : undefined) } })
+    const view = renderPanel(model("好", asked), { path: "/bench", title: "台子" })
+    fireEvent.click(await screen.findByRole("button", { name: "继电器" }))
+    await waitFor(() => expect(asked[0]?.body.messages.at(-1)?.content).toContain("单片机怎么控制继电器？"))
+    view.unmount()
+    renderPanel(model("好", asked))
+    expect(await screen.findByRole("button", { name: "考考我" })).toBeTruthy()
+  })
+})
+
 describe("notes", () => {
   beforeEach(withKey)
 

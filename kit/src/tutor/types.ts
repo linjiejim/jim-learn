@@ -44,6 +44,24 @@ export interface PageContext {
   section?: Section
 }
 
+/** A question about to be asked, for a course to say whether it is worth thinking hard about (TutorOptions.think). */
+export interface Asking {
+  /** What the reader has typed so far, or the question a part of the page asks for them. May be empty. */
+  text: string
+  /** The site path, without language. */
+  path: string
+  /** "basics/ohms-law" on a lesson page. */
+  lesson?: string
+  /** The tutor's last answer in this conversation. */
+  previous?: string
+}
+
+/** Something to ask, offered before a conversation starts. */
+export interface Suggestion {
+  label: string
+  prompt: string
+}
+
 /** A fenced block an answer can use, drawn by a component instead of shown as code: ```quiz, ```mermaid. */
 export interface TutorBlock {
   /** One or two lines telling the model when to use the block and what goes inside. */
@@ -70,6 +88,19 @@ export interface TutorOptions {
   mermaid?: () => Promise<unknown>
   /** Blocks of the course's own, beside the kit's (quiz, mermaid): a schematic, a plot. Keyed by the fence's name. */
   blocks?: Record<string, TutorBlock>
+  /**
+   * Questions the model answers noticeably better when it thinks first (Ohmwork: drawing a circuit). While `when`
+   * holds for what the reader is about to ask, 深入思考 shows as a switch under the input with `note` beside it, on
+   * unless the reader has turned it off for these questions; that choice is kept apart from the one for all the
+   * others. `when` runs on every keystroke: a test of the text, not a computation.
+   */
+  think?: {
+    when: (asking: Asking) => boolean
+    /** A few words on why it is worth having on. */
+    note: Localized<string>
+  }
+  /** What to offer on a page before a conversation starts. Nothing returned: the kit's own (words.ts). */
+  suggest?: (page: PageContext, locale: Locale) => Suggestion[] | undefined
   /** Let the model's address and name be changed in settings: development, a stand-in on localhost. */
   customEndpoint?: boolean
   /** Changes to the tutor's own words (kit/src/tutor/words.ts), per language. */

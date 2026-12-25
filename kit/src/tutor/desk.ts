@@ -15,6 +15,8 @@ export interface Ask {
   id: number
   text: string
   quotes: Quote[]
+  /** Think hard about it, or don't, whatever the reader's switch says. */
+  think?: boolean
 }
 
 export type TutorTab = "chat" | "notes"
@@ -62,8 +64,11 @@ export interface TutorDesk {
   quote(quote: Quote): boolean
   removeQuote(id: string): void
   clearQuotes(): void
-  /** Ask right away: opens the panel, which sends it. */
-  ask(text: string, quotes?: Quote[]): void
+  /**
+   * Ask right away: opens the panel, which sends it. `think` settles 深入思考 for this question (a widget that knows
+   * its question is a small one, or one worth the wait); left out, it goes by the reader's switch.
+   */
+  ask(text: string, quotes?: Quote[], opts?: { think?: boolean }): void
   /** The panel takes the question waiting, once. */
   takeAsk(): Ask | null
   /** The page: where the notes are now. */
@@ -135,7 +140,7 @@ export function createTutorDesk(options: TutorOptions, storageKey: string): Tuto
     },
     removeQuote: (id) => set({ quotes: state.quotes.filter((q) => q.id !== id) }),
     clearQuotes: () => set({ quotes: [] }),
-    ask: (text, quotes = []) => show({ tab: "chat", ask: { id: ++serial, text, quotes } }),
+    ask: (text, quotes = [], opts = {}) => show({ tab: "chat", ask: { id: ++serial, text, quotes, think: opts.think } }),
     takeAsk() {
       const ask = state.ask
       if (ask) set({ ask: null })
