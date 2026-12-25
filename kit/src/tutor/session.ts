@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { Course } from "../course.tsx"
 import type { Locale } from "../locale.ts"
+import { countTutor } from "./counts.ts"
 import { pageText } from "./page.ts"
 import { buildMessages, questionText, systemPrompt, titleOf, type PageMaterial } from "./prompt.ts"
 import { costOf, ModelError, PRESETS, streamChat, type Preset, type Usage } from "./provider.ts"
@@ -320,6 +321,8 @@ export function useSession(input: SessionInput): Session {
         if (price) reply.cost = costOf(usage, price)
       }
       if (access) void refreshTrial()
+      // answered on the reader's own key, if only in part: the account center can't see it, so it is told there was one
+      else if (own && text.trim() && !reply.error) void countTutor(course, "own", now.fetch)
       if (running.current === stop) running.current = null
       setStreaming(null)
       // the reader may have started another conversation while this one was answering: it is still kept

@@ -51,6 +51,10 @@ export interface TutorDesk {
   /** For a caller that may have no desk (the shell of a course without a tutor) and so can't call the hook. */
   subscribe(listener: () => void): () => void
   open(): void
+  /** Open again what was open when the reader left. Not the reader opening it, so it isn't counted as that. */
+  reopen(): void
+  /** The reader has opened the panel since this was last called (the panel counts it, counts.ts). */
+  takeOpened(): boolean
   close(): void
   toggle(): void
   setTab(tab: TutorTab): void
@@ -76,6 +80,7 @@ export function createTutorDesk(options: TutorOptions, storageKey: string): Tuto
   const key = `${storageKey}:tutor-open`
   let state: DeskState = { open: false, tab: "chat", quotes: [], ask: null, focus: 0, marks: {}, reveal: null, shown: null }
   let serial = 0
+  let opened = false
   const listeners = new Set<() => void>()
   const set = (next: Partial<DeskState>) => {
     state = { ...state, ...next }
@@ -90,6 +95,7 @@ export function createTutorDesk(options: TutorOptions, storageKey: string): Tuto
     }
   }
   const show = (more: Partial<DeskState> = {}) => {
+    if (!state.open) opened = true
     remember(true)
     set({ open: true, focus: state.focus + 1, ...more })
   }
@@ -104,6 +110,12 @@ export function createTutorDesk(options: TutorOptions, storageKey: string): Tuto
     useDesk: () => React.useSyncExternalStore(subscribe, () => state, () => state),
     getState: () => state,
     open: () => show(),
+    reopen: () => set({ open: true, focus: state.focus + 1 }),
+    takeOpened() {
+      const was = opened
+      opened = false
+      return was
+    },
     close: () => {
       remember(false)
       set({ open: false })

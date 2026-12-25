@@ -11,6 +11,7 @@ import { s as strings } from "../lib/strings.ts"
 import { useCourse, useLocale } from "../course.tsx"
 import { useTutorText } from "./words.ts"
 import { mermaidBlock, quizBlock } from "./blocks.tsx"
+import { countTutor } from "./counts.ts"
 import { MAX_QUOTES, type TutorTab } from "./desk.ts"
 import { Markdown, TutorEnvContext, type TutorEnv } from "./Markdown.tsx"
 import { BATCH_MAX, noteLocale, type Note } from "./notes.ts"
@@ -310,6 +311,11 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
   const canAsk = hasKey || onTrial
   // what to offer is known once the store has opened and, for a signed-in reader without a key, the trial has answered
   const settled = session.ready && (hasKey || !session.trialPending)
+
+  // every way of opening bumps `focus`, so this also sees a panel that stayed mounted
+  React.useEffect(() => {
+    if (desk.takeOpened()) void countTutor(course, "open", fetcher)
+  }, [desk, course, fetcher, d.focus])
 
   // 深入思考 is remembered; whether the page goes along is not (a reader who turned it off once would get vaguer answers ever after)
   React.useEffect(() => {

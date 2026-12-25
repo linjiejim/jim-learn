@@ -1,3 +1,4 @@
+import { countEvent, countTrial } from "./tutor-stats.ts"
 import type { D1DatabaseLike, Env } from "./types.ts"
 
 /*
@@ -16,7 +17,8 @@ import type { D1DatabaseLike, Env } from "./types.ts"
  *   back when the model didn't answer;
  * - a question is bounded: size of the conversation, length of the answer, the model fixed here.
  *
- * Nothing of what is asked or answered is kept: the usage table holds a count per account per day.
+ * Nothing of what is asked or answered is kept: the usage table holds a count per account per day, for the limit,
+ * and tutor-stats.ts keeps counts of how much the tutor is used, per course.
  * Without TUTOR_KEY the trial is off: GET says so, POST refuses.
  */
 
@@ -81,7 +83,17 @@ function readMessages(raw: unknown): Message[] | null {
 
 const refusal = (c: TutorCtx, status: number, code: string, message: string, cors: Record<string, string>) => c.json({ error: { code, message } }, status, cors)
 
-export async function handleTutor(c: TutorCtx, userId: string, path: string, cors: Record<string, string>): Promise<Response | null> {
+/** Counting must never cost a reader their answer: a failure is logged and that is all. */
+async function counted(write: Promise<void>): Promise<void> {
+  try {
+    await write
+  } catch (error) {
+    console.error("tutor stats", error)
+  }
+}
+
+/** `app` is the course the reader's session belongs to. */
+export async function handleTutor(c: TutorCtx, userId: string, app: string, path: string, cors: Record<string, string>): Promise<Response | null> {
   const method = c.request.method
   const key = c.env.TUTOR_KEY?.trim()
   const limit = dailyLimit(c.env)
@@ -125,7 +137,11 @@ export async function handleTutor(c: TutorCtx, userId: string, path: string, cor
   ])
   const count = taken?.results[0]?.count
   if (count === undefined) return refusal(c, 429, "tutor_quota", "今天的试用次数用完了", { ...cors, "X-Tutor-Remaining": "0" })
-  const giveBack = () => c.db.prepare("UPDATE tutor_usage SET count = MAX(count - 1, 0) WHERE user_id = ? AND day = ?").bind(userId, day).run()
+  const giveBack = async () => {
+    await c.db.prepare("UPDATE tutor_usage SET count = MAX(count - 1, 0) WHERE user_id = ? AND day = ?").bind(userId, day).run()
+    // the reader leaving before the answer began is not the trial failing them
+    if (!c.request.signal.aborted) await counted(countEvent(c.db, day, app, "trial_failed", false))
+  }
 
   const base = (c.env.TUTOR_BASE_URL?.trim() || DEFAULT_TUTOR_BASE).replace(/\/+$/, "")
   let upstream: Response
@@ -156,6 +172,7 @@ export async function handleTutor(c: TutorCtx, userId: string, path: string, cor
     if (upstream.status === 429) return refusal(c, 429, "tutor_busy", "模型服务繁忙，稍后再试", cors)
     return refusal(c, 502, "tutor_failed", "模型服务出错了", cors)
   }
+  await counted(countTrial(c.db, day, app, userId))
   return new Response(upstream.body, {
     status: 200,
     headers: { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Tutor-Remaining": String(Math.max(0, limit - count)) },
