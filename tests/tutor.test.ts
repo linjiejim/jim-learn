@@ -187,7 +187,7 @@ describe("the trial", () => {
     const h = await harness()
     const token = await h.signIn("ada")
     await h.ask(token, { messages: [{ role: "user", content: "难题" }], thinking: { type: "enabled" } })
-    expect(h.asked[0].body).toMatchObject({ reasoning: { effort: "low" }, max_tokens: 3000 })
+    expect(h.asked[0].body).toMatchObject({ reasoning: { effort: "low" }, max_tokens: 8000 })
   })
 })
 

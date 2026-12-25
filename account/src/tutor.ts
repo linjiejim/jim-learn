@@ -30,7 +30,8 @@ export const DEFAULT_TUTOR_DAILY = 10
 export const MAX_MESSAGES = 40
 export const MAX_CHARS = 60_000
 export const MAX_ANSWER_TOKENS = 1500
-export const MAX_THINKING_ANSWER_TOKENS = 3000
+/** The thinking counts too, and comes first: cut short, there is no answer. A drawn circuit (Ohmwork) needed over 3000 one time in seven, over 8000 one in seventy. */
+export const MAX_THINKING_ANSWER_TOKENS = 8000
 export const MAX_TUTOR_BODY_BYTES = 256 * 1024
 
 export interface TutorCtx {

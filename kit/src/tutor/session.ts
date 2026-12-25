@@ -67,6 +67,8 @@ export interface Streaming {
   text: string
   /** The model is thinking and hasn't started the answer. */
   thinking: boolean
+  /** It was asked to think hard: that takes a while. */
+  hard: boolean
 }
 
 export interface Session {
@@ -253,7 +255,7 @@ export function useSession(input: SessionInput): Session {
       const { words, locale } = now
       const stop = new AbortController()
       running.current = stop
-      setStreaming({ text: "", thinking: true })
+      setStreaming({ text: "", thinking: true, hard: opts.think })
       const reply: TutorMessage = { id: newId(), role: "assistant", text: "", at: Date.now() }
       let text = ""
       let usage: Usage | undefined
@@ -261,7 +263,7 @@ export function useSession(input: SessionInput): Session {
       let frame = 0
       const paint = () => {
         frame = 0
-        setStreaming({ text, thinking: !text })
+        setStreaming({ text, thinking: !text, hard: opts.think })
       }
       const schedule = () => {
         if (frame) return

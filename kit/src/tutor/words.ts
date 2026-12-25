@@ -54,6 +54,8 @@ const zh = {
   removeQuote: "移除引用",
   fromAnswer: "回答",
   thinking: "正在想…",
+  /** With 深入思考 on: nothing shows until the thinking is done, so say that it takes a while. */
+  thinkingHard: "正在深入思考，可能要半分钟…",
   stopped: "已停止",
   retry: "重试",
   emptyAnswer: "没有得到回答，再试一次。",
@@ -158,6 +160,7 @@ const en: TutorText = {
   removeQuote: "Remove passage",
   fromAnswer: "Answer",
   thinking: "Thinking…",
+  thinkingHard: "Thinking hard. This can take half a minute…",
   stopped: "Stopped",
   retry: "Retry",
   emptyAnswer: "No answer came back. Try again.",

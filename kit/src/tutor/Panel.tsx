@@ -6,9 +6,11 @@ import { CopyButton } from "../ui/copy-button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Segmented } from "../ui/segmented.tsx"
 import { Spinner } from "../ui/spinner.tsx"
+import { Switch } from "../ui/switch.tsx"
 import { cn } from "../lib/utils.ts"
 import { s as strings } from "../lib/strings.ts"
 import { useCourse, useLocale } from "../course.tsx"
+import { pick } from "../locale.ts"
 import { useTutorText } from "./words.ts"
 import { mermaidBlock, quizBlock } from "./blocks.tsx"
 import { countTutor } from "./counts.ts"
@@ -59,7 +61,7 @@ function Question({ message }: { message: TutorMessage }) {
   )
 }
 
-function Answer({ message, last, session, opts, onSettings, onSignIn }: { message: TutorMessage; last: boolean; session: Session; opts: SendOptions; onSettings: () => void; onSignIn: () => void }) {
+function Answer({ message, last, session, onRetry, onSettings, onSignIn }: { message: TutorMessage; last: boolean; session: Session; onRetry: () => void; onSettings: () => void; onSignIn: () => void }) {
   const t = useTutorText()
   const idle = !session.streaming
   return (
@@ -86,7 +88,7 @@ function Answer({ message, last, session, opts, onSettings, onSignIn }: { messag
                   {t.signIn}
                 </Button>
               ) : (
-                <Button size="sm" onClick={() => session.retry(opts)}>
+                <Button size="sm" onClick={onRetry}>
                   {t.retry}
                 </Button>
               )
@@ -101,7 +103,7 @@ function Answer({ message, last, session, opts, onSettings, onSignIn }: { messag
         <div className="-ml-1.5 flex items-center gap-0.5 text-faint-foreground">
           {message.text && <CopyButton iconOnly value={message.text} className="text-faint-foreground" />}
           {last && idle && (
-            <IconButton label={t.retry} size="icon-sm" className="text-faint-foreground" onClick={() => session.retry(opts)}>
+            <IconButton label={t.retry} size="icon-sm" className="text-faint-foreground" onClick={onRetry}>
               <RotateCcw />
             </IconButton>
           )}
@@ -189,6 +191,7 @@ function Composer({
   onAttach,
   think,
   onThink,
+  worthIt,
   draft,
   onDraft,
   onSend,
@@ -204,6 +207,8 @@ function Composer({
   onAttach: (on: boolean) => void
   think: boolean
   onThink: (on: boolean) => void
+  /** The course's word on why this question is worth thinking hard about: the switch then shows in full, with it. */
+  worthIt?: string
   draft: string
   onDraft: (text: string) => void
   onSend: () => void
@@ -214,6 +219,7 @@ function Composer({
 }) {
   const t = useTutorText()
   const input = React.useRef<HTMLTextAreaElement>(null)
+  const thinkId = React.useId()
   // the cursor goes to the input when the panel opens or a passage arrives; not on touch, where that raises the keyboard over the page
   React.useEffect(() => {
     if (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) return
@@ -266,9 +272,11 @@ function Composer({
             </Button>
           )}
           <span className="flex-1" />
-          <IconButton label={t.think} size="icon-sm" aria-pressed={think} className={think ? "bg-pressed text-foreground" : "text-faint-foreground"} onClick={() => onThink(!think)}>
-            <Brain />
-          </IconButton>
+          {!worthIt && (
+            <IconButton label={t.think} size="icon-sm" aria-pressed={think} className={think ? "bg-pressed text-foreground" : "text-faint-foreground"} onClick={() => onThink(!think)}>
+              <Brain />
+            </IconButton>
+          )}
           {busy ? (
             <IconButton label={t.stop} size="icon-sm" variant="secondary" onClick={session.stop}>
               <Square />
@@ -280,6 +288,17 @@ function Composer({
           )}
         </div>
       </div>
+      {worthIt && (
+        <div className="flex items-center gap-2 px-1 pt-2 text-caption">
+          <Switch id={thinkId} checked={think} onCheckedChange={onThink} aria-describedby={`${thinkId}-note`} />
+          <label htmlFor={thinkId} className="shrink-0 cursor-pointer text-foreground">
+            {t.think}
+          </label>
+          <span id={`${thinkId}-note`} className="min-w-0 text-muted-foreground">
+            {worthIt}
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -304,7 +323,12 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
   const [think, setThink] = React.useState(false)
   const [draft, setDraft] = React.useState("")
   const [settings, setSettings] = React.useState(false)
-  const opts = React.useMemo<SendOptions>(() => ({ page, attach, think }), [page, attach, think])
+  // for the questions the course says are worth it, 深入思考 is on until the reader turns it off, and remembered apart
+  const [hard, setHard] = React.useState(true)
+  const previous = session.messages.findLast((m) => m.role === "assistant" && m.text)?.text
+  const worthIt = React.useCallback((text: string) => Boolean(options.think?.when({ text, path: page.path, lesson: page.lesson, previous })), [options, page.path, page.lesson, previous])
+  /** How a question goes out. `said`: whoever asks has settled 深入思考 for it. */
+  const optsFor = React.useCallback((text: string, said?: boolean): SendOptions => ({ page, attach, think: said ?? (worthIt(text) ? hard : think) }), [page, attach, worthIt, hard, think])
   const hasKey = Boolean(session.setup?.hasKey)
   // without a key of their own, a signed-in reader asks on the trial where the account center has it on
   const onTrial = !hasKey && Boolean(session.trial?.available)
@@ -320,10 +344,15 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
   // 深入思考 is remembered; whether the page goes along is not (a reader who turned it off once would get vaguer answers ever after)
   React.useEffect(() => {
     void session.store?.flag("think").then(setThink)
+    void session.store?.flag("think-hard-off").then((off) => setHard(!off))
   }, [session.store])
   const chooseThink = (on: boolean) => {
     setThink(on)
     void session.store?.setFlag("think", on)
+  }
+  const chooseHard = (on: boolean) => {
+    setHard(on)
+    void session.store?.setFlag("think-hard-off", !on)
   }
 
   // a question sent from the page (解释, 举例, a widget's "ask about this")
@@ -331,11 +360,11 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
     if (!settled || !d.ask) return
     const ask = desk.takeAsk()
     if (!ask) return
-    if (canAsk) return session.send(ask.text, ask.quotes, opts)
+    if (canAsk) return session.send(ask.text, ask.quotes, optsFor(ask.text, ask.think))
     // nothing to ask with yet: keep what was asked where the reader will find it after putting a key in
     ask.quotes.forEach((q) => desk.quote(q))
     setDraft((now) => now || ask.text)
-  }, [session, settled, desk, d.ask, canAsk, opts])
+  }, [session, settled, desk, d.ask, canAsk, optsFor])
 
   // this page's notes, in the order the page found them
   const allNotes = desk.notes.useNotes()
@@ -349,7 +378,7 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
     const quotes = batch.map<Quote>((n) => ({ id: n.id, text: n.text, prefix: n.prefix, suffix: n.suffix, from: "page", path: n.path, title: n.title, section: n.section }))
     const text = batch.length === 1 ? batch[0].remark?.trim() || t.explainPrompt : [t.batchIntro, ...batch.map((n, i) => t.batchItem(i + 1, n.remark?.trim() || t.batchDefault))].join("\n")
     desk.setTab("chat")
-    session.send(text, quotes, opts)
+    session.send(text, quotes, optsFor(text))
     const now = Date.now()
     batch.forEach((n) => desk.notes.update(n.id, { asked: now }))
   }
@@ -357,7 +386,7 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
   const sendDraft = () => {
     if (session.streaming || (!draft.trim() && d.quotes.length === 0)) return
     if (!canAsk) return setSettings(true)
-    session.send(draft, d.quotes, opts)
+    session.send(draft, d.quotes, optsFor(draft))
     setDraft("")
     desk.clearQuotes()
   }
@@ -417,7 +446,9 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
   )
 
   const env = React.useMemo<TutorEnv>(() => ({ blocks, onNavigate: covering ? onClose : undefined }), [blocks, covering, onClose])
-  const suggestions = t.suggestions(Boolean(page.lesson), attach ? page.section?.text : undefined)
+  const suggestions = options.suggest?.(page, locale) ?? t.suggestions(Boolean(page.lesson), attach ? page.section?.text : undefined)
+  const lastQuestion = session.messages.findLast((m) => m.role === "user")?.text ?? ""
+  const drafting = worthIt(draft)
   const lastId = session.messages[session.messages.length - 1]?.id
 
   return (
@@ -473,7 +504,7 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
             <div className="flex h-full flex-col items-start justify-end gap-2">
               <h3 className="mb-1 text-body text-muted-foreground">{t.emptyTitle}</h3>
               {suggestions.map((sug) => (
-                <Button key={sug.label} size="sm" onClick={() => session.send(sug.prompt, [], opts)}>
+                <Button key={sug.label} size="sm" onClick={() => session.send(sug.prompt, [], optsFor(sug.prompt))}>
                   {sug.label}
                 </Button>
               ))}
@@ -483,7 +514,7 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
             // data-tutor-pick: a passage of an answer can be picked and asked about, like one on the page
             <div ref={grown} data-tutor-pick="answer" className="flex flex-col gap-4">
               {session.messages.map((m) =>
-                m.role === "user" ? <Question key={m.id} message={m} /> : <Answer key={m.id} message={m} last={m.id === lastId} session={session} opts={opts} onSettings={() => setSettings(true)} onSignIn={signIn} />,
+                m.role === "user" ? <Question key={m.id} message={m} /> : <Answer key={m.id} message={m} last={m.id === lastId} session={session} onRetry={() => session.retry(optsFor(lastQuestion))} onSettings={() => setSettings(true)} onSignIn={signIn} />,
               )}
               {session.streaming &&
                 (session.streaming.text ? (
@@ -491,7 +522,7 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
                 ) : (
                   <p className="flex items-center gap-2 text-small text-muted-foreground" role="status">
                     <Spinner />
-                    {t.thinking}
+                    {session.streaming.hard ? t.thinkingHard : t.thinking}
                   </p>
                 ))}
             </div>
@@ -507,8 +538,9 @@ export function TutorPanel({ page, onClose, covering, shelf, fetcher }: TutorPan
           page={page}
           attach={attach}
           onAttach={setAttach}
-          think={think}
-          onThink={chooseThink}
+          think={drafting ? hard : think}
+          onThink={drafting ? chooseHard : chooseThink}
+          worthIt={drafting && options.think ? pick(options.think.note, locale) : undefined}
           draft={draft}
           onDraft={setDraft}
           onSend={sendDraft}
