@@ -5,6 +5,7 @@ import { IconButton } from "../ui/button.tsx"
 import { Switch } from "../ui/switch.tsx"
 import { formatSI, sig } from "./format.ts"
 import { LabContext, useInView, type Playback } from "./hooks.ts"
+import { shouldDock } from "./dock.ts"
 import { nearestE } from "./math.ts"
 import { useKitText } from "../course.tsx"
 
@@ -63,14 +64,8 @@ export function LabStage({ className, children, plain }: { className?: string; c
 
 /** Below this window width a card taller than the screen docks its controls (phones, small tablets). */
 const DOCK_QUERY = "(max-width: 1023px)"
-/** Controls taller than this share of the screen stay in place: docked, they would hide the picture. */
-const DOCK_MAX_SHARE = 0.45
 
-/**
- * Whether a controls block should stick to the bottom of the screen: on a narrow window, when its card is
- * taller than the screen (so the picture and the sliders can't both be seen) and the block itself is short
- * enough to leave the picture visible above it.
- */
+/** Whether a controls block should stick to the bottom of the screen now (the rule is shouldDock's). */
 function useDock(ref: React.RefObject<HTMLElement | null>) {
   const [dock, setDock] = React.useState(false)
   React.useEffect(() => {
@@ -79,8 +74,8 @@ function useDock(ref: React.RefObject<HTMLElement | null>) {
     if (!el || !card || typeof window.matchMedia !== "function" || typeof ResizeObserver === "undefined") return
     const narrow = window.matchMedia(DOCK_QUERY)
     const update = () => {
-      const screen = window.innerHeight
-      setDock(narrow.matches && card.offsetHeight > screen - 56 && el.offsetHeight <= screen * DOCK_MAX_SHARE)
+      const now = { narrow: narrow.matches, screen: window.innerHeight, card: card.offsetHeight, block: el.offsetHeight }
+      setDock((docked) => shouldDock(docked, now))
     }
     update()
     const ro = new ResizeObserver(update)
