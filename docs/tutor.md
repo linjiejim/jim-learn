@@ -78,7 +78,7 @@ npm install mermaid   # 只有给了 tutor.mermaid 才需要
 ## key 存在哪，防什么，不防什么
 
 - 浏览器生成一把 AES-GCM 密钥，`extractable: false`，连同加密后的模型 key 存在这门课自己的 IndexedDB 库里（`<storageKey>-tutor`）。对话记录也在这个库里。笔记在 localStorage（`<storageKey>:tutor-notes`），和学习进度放在一起。
-- 这些都不上传。账号中心的进度同步不包含它们，换一台设备要重新填 key。
+- 这些都不上传。账号中心的进度同步不包含它们，换一台设备要重新填 key。上传的只有匿名的次数，见[使用统计](#使用统计)。
 - **防的是**：硬盘、备份、导出的浏览器数据里出现明文 key。
 - **防不了的是**：在本站页面里运行的恶意脚本。页面自己能解密，跑在页面里的脚本也就能。所有纯前端存 key 的做法都一样，这里不把它说成绝对安全。为此另有三道：
   - 回答不渲染 HTML、不加载图片（见上）；
@@ -105,13 +105,43 @@ DeepSeek 的型号和价格写在 `kit/src/tutor/provider.ts`（2026-12-24 核�
 - 读者自己有 key 时永远用自己的，不走试用。
 - 试用的回答下面不写花费（那不是读者的账单），输入框下面写着今天还剩几次。
 - 次数用完、试用的总额度用完、登录过期，各有一句话和一个出路（填 key、重新登录）。
-- 账号中心只记每人每天问了几次，不存问题和回答。
+- 账号中心只记次数（见下面的使用统计），不存问题和回答。
 
 本地联调：起一个兼容 OpenAI 接口的假服务端，然后
 
 ```bash
 TUTOR_KEY=anything TUTOR_BASE_URL=http://127.0.0.1:8799 npm run dev:account
 ```
+
+## 使用统计
+
+只记次数，不记问了什么、在哪一页问的、答了什么。看数字：
+
+```bash
+npm run stats -- --profile personal      # 线上，只读，只有总数，没有用户名
+npm run stats -- --db .account.sqlite    # 本地账号服务的库
+```
+
+数据在账号中心的两张表里（`account/migrations/0003_tutor_stats.sql`），日期都按北京时间，长期保留：
+
+| 表 | 一行是什么 | 字段 |
+| --- | --- | --- |
+| `tutor_daily` | 某天、某门课、某种事件 | `day` 日期，`app` 课程，`event` 事件，`times` 次数，`people` 人数 |
+| `tutor_readers` | 某个账号在某门课 | `user_id`，`app`，`first_day` 第一次提问，`last_day` 最近一次，`days` 有几天问过，`questions` 一共问了几次 |
+
+四种事件：
+
+| `event` | 什么时候记 | 谁记 | `people` 怎么算 |
+| --- | --- | --- | --- |
+| `open` | 读者打开助教。上次没关、这次自己恢复的不算 | 页面上报 | 同一个浏览器一天算一个 |
+| `own` | 用自己的 key 问，并且得到了回答 | 页面上报 | 同上 |
+| `trial` | 用试用额度问，并且模型答了 | 账号中心 | 同一个账号一天算一个 |
+| `trial_failed` | 用试用额度问，模型没答上 | 账号中心 | 不算，恒为 0 |
+
+- 页面上报的只有事件名和「今天是不是第一次」，不带登录、不带页面地址，也没有能认出浏览器的编号。因此用自己 key 的读者只知道每天多少人次，看不出是谁、有没有隔天再来。
+- 页面上报的数字谁都能伪造，只用来参考，不拿它做额度或计费。同一个 IP 十分钟最多 120 次。
+- 没配账号中心的课什么都不上报。统计写入失败不影响读者提问。
+- 管额度的是另一张表 `tutor_usage`（每人每天一行，几门课合用一份额度，只留 7 天），两边互不影响。
 
 ## 代码在哪
 
@@ -123,6 +153,7 @@ TUTOR_KEY=anything TUTOR_BASE_URL=http://127.0.0.1:8799 npm run dev:account
 | `kit/src/tutor/index.ts` 起 | `jim-learn/kit/tutor`，面板第一次显示时下载：面板、设置、Markdown 和块、模型客户端、加密存储、对话逻辑 |
 | `kit/src/vite.ts` | `lessonSources()`、`contentPolicy()` |
 | `account/src/tutor.ts` | 试用额度的服务端 |
+| `kit/src/tutor/counts.ts`、`account/src/tutor-stats.ts`、`scripts/stats.ts` | 使用统计：页面上报、写入、查看 |
 | `kit/tests/tutor-*.test.ts(x)`、`tests/tutor.test.ts` | 测试 |
 
 高亮用的 CSS Custom Highlight API 要 Chrome 105、Safari 17.2、Firefox 140 以上。更老的浏览器看不到高亮，笔记照常在侧栏里。

@@ -1,7 +1,8 @@
 import { ACCOUNT_APP, loadApps, originOf, type App } from "./apps.ts"
 import { DUMMY_PASSWORD_HASH, hashPassword, pkceChallenge, randomHex, randomToken, sha256Hex, verifyPassword } from "./crypto.ts"
 import { continuePage, errorPage, homePage, signInPage, type AuthorizeContext } from "./html.ts"
-import { handleTutor } from "./tutor.ts"
+import { handleTutor, tutorDay } from "./tutor.ts"
+import { countEvent, isPageEvent } from "./tutor-stats.ts"
 import {
   toPublicUser,
   type D1DatabaseLike,
@@ -517,6 +518,18 @@ async function handleApi(c: Ctx, path: string): Promise<Response> {
     return json({ token, user: toPublicUser(user), progress: await readProgress(c, user.id, app.id) }, 200, cors)
   }
 
+  // ---------- the tutor's counters: no sign-in, nothing about who asked or what (tutor-stats.ts) ----------
+  if (method === "POST" && path === "/v1/tutor/events") {
+    const origin = c.request.headers.get("Origin")
+    const app = [...c.apps.values()].find((a) => origin !== null && a.origins.includes(origin))
+    if (!app) return json({ error: "这个站点没有登记" }, 403, cors)
+    const body = await readJson(c.request)
+    if (!isPageEvent(body?.event)) return json({ error: "请求格式不正确" }, 400, cors)
+    if (!(await checkRateLimit(c, `tutor-event:${clientIp(c.request)}`, 120, 600))) return json({ error: "请求过于频繁" }, 429, cors)
+    await countEvent(c.db, tutorDay(c.now).day, app.id, body.event, body.first === true)
+    return new Response(null, { status: 204, headers: cors })
+  }
+
   const s = await siteSession(c)
   if (!s) return json({ error: "未登录或登录已过期" }, 401, cors)
 
@@ -608,6 +621,7 @@ async function handleApi(c: Ctx, path: string): Promise<Response> {
     const answer = await handleTutor(
       { request: c.request, db: c.db, now: c.now, env: c.env, fetch: c.fetch, json, rateLimit: (bucket, limit, ttlSec) => checkRateLimit(c, bucket, limit, ttlSec) },
       s.user.id,
+      s.app,
       path,
       cors,
     )

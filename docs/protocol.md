@@ -70,7 +70,11 @@ origins = ["https://my-site.linjiejim.com"]
 - 请求里只认 `messages`（最多 40 条、共 6 万字符，最后一条必须是 `user`）和 `thinking: { type: "enabled" }`。用哪个模型、回答最长多少，由服务端定，请求里写了也不算。
 - 计数在问模型之前，一条语句完成，并发也超不过上限；模型没答上（连不上、报错）会把这一次还回去。同一账号一分钟最多 6 次。
 - 拒绝时返回 `{ error: { code, message } }`：`tutor_quota`（429，今天的次数用完了）、`tutor_budget`（429，那把 key 在服务商的花费上限到了，对所有人暂停）、`tutor_busy`（429）、`tutor_off`（503，没开试用）、`tutor_bad_request`（400）、`tutor_too_long`（413）、`tutor_unreachable` / `tutor_failed`（502）。
-- 只记每个账号每天问了几次（`tutor_usage` 表），不存问题和回答。
+- 只记次数，不存问题和回答：每个账号每天问了几次（`tutor_usage` 表，管额度），以及按课程的使用统计（[统计](tutor.md#使用统计)）。
+
+### 使用次数上报
+
+`POST /v1/tutor/events`，请求体 `{ event: "open" | "own", first: boolean }`，不用登录。是哪门课由 `Origin` 决定，没登记的来源返回 403；`first` 表示这个浏览器今天第一次报这个事件。成功返回 204。同一个 IP 十分钟最多 120 次，超过返回 429。
 
 ## 退出登录
 

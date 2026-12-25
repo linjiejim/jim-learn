@@ -29,4 +29,12 @@
 
 关掉试用：`npx wrangler secret delete TUTOR_KEY`。课程页会回到只让读者填自己的 key。
 
-从零开始（新的 Cloudflare 账号）时，先 `npx wrangler d1 create jim-account` 把返回的 `database_id` 填进 `wrangler.toml`，再执行建表迁移，然后部署；首次部署会自动在 `jimlin.me` 下建好 `account` 的记录和证书。
+## 助教的使用统计
+
+`migrations/0003_tutor_stats.sql` 新增 `tutor_daily` 和 `tutor_readers` 两张表，并把 `tutor_usage` 里还没过期的几天补进来，不动已有的表。顺序是先备份、再迁移、马上部署 Worker：迁移之后、部署之前的提问不会进统计，额度照常。部署后课程升级到 0.5.0，页面才开始上报「打开」和「用自己的 key 提问」。
+
+看数字用仓库根目录的 `npm run stats`，每个数字的意思见[使用统计](tutor.md#使用统计)。
+
+## 换到新的 Cloudflare 账号
+
+先 `npx wrangler d1 create jim-account` 把返回的 `database_id` 填进 `wrangler.toml`，再执行建表迁移，然后部署；首次部署会自动在 `jimlin.me` 下建好 `account` 的记录和证书。

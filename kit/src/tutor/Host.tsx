@@ -101,7 +101,7 @@ export function useTutorHost(desk: TutorDesk | null, path: string, locale: Local
   )
   // a docked panel that was open stays open across visits; a sheet never opens by itself
   React.useEffect(() => {
-    if (desk && wide && desk.wasOpen() && !desk.getState().open) desk.open()
+    if (desk && wide && desk.wasOpen() && !desk.getState().open) desk.reopen()
   }, [desk, wide])
 
   // the stage comes when the browser has nothing better to do, or at once when the tutor opens

@@ -477,3 +477,88 @@ describe("the trial", () => {
     expect(screen.queryByRole("button", { name: "登录试用" })).toBeNull()
   })
 })
+
+describe("the counts", () => {
+  const ACCOUNT = "https://account.test"
+  type Count = { event: string; first: boolean }
+
+  /** The model at DeepSeek's address, and an account center that takes counts (or doesn't). */
+  function world(counts: Count[], opts: { status?: number; model?: typeof fetch } = {}): typeof fetch {
+    const answer = opts.model ?? model("好")
+    return (async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url) !== `${ACCOUNT}/v1/tutor/events`) return answer(url, init)
+      expect(init?.method).toBe("POST")
+      // nothing that says who: no session, no cookie, and nothing beyond the two fields
+      expect(new Headers(init?.headers).get("Authorization")).toBeNull()
+      expect(init?.credentials).toBe("omit")
+      const body = JSON.parse(String(init?.body)) as Count
+      expect(Object.keys(body).sort()).toEqual(["event", "first"])
+      counts.push(body)
+      return new Response(null, { status: opts.status ?? 204 })
+    }) as typeof fetch
+  }
+
+  beforeEach(async () => {
+    course = makeCourse({ tutor: options, accountBase: ACCOUNT })
+    await withKey()
+  })
+
+  it("tells the account center that the reader opened the panel, once per opening and as a person once a day", async () => {
+    const counts: Count[] = []
+    act(() => course.tutor!.open())
+    renderPanel(world(counts))
+    await screen.findByText("想问什么？")
+    await waitFor(() => expect(counts).toEqual([{ event: "open", first: true }]))
+    // a passage added while it is open is not another opening
+    act(() => void course.tutor!.quote({ id: "q1", text: "一段话", prefix: "", suffix: "", from: "page" }))
+    act(() => course.tutor!.close())
+    act(() => course.tutor!.open())
+    await waitFor(() => expect(counts).toEqual([{ event: "open", first: true }, { event: "open", first: false }]))
+  })
+
+  it("doesn't count a panel that came back open by itself", async () => {
+    const counts: Count[] = []
+    act(() => course.tutor!.reopen())
+    renderPanel(world(counts))
+    await screen.findByText("想问什么？")
+    await ask("为什么？")
+    await answered()
+    await waitFor(() => expect(counts).toEqual([{ event: "own", first: true }]))
+  })
+
+  it("counts an answer on the reader's own key, not a refused question", async () => {
+    const counts: Count[] = []
+    let refuse = true
+    const good = model("好")
+    renderPanel(world(counts, { model: (async (url, init) => (refuse ? new Response("{}", { status: 401 }) : good(url, init))) as typeof fetch }))
+    await ask("为什么？")
+    await screen.findByText("key 无效或没有权限。")
+    expect(counts).toEqual([])
+    refuse = false
+    await ask("再问一次")
+    await answered()
+    await waitFor(() => expect(counts).toEqual([{ event: "own", first: true }]))
+  })
+
+  it("doesn't take a count that wasn't received for one that was, and never shows it failed", async () => {
+    const counts: Count[] = []
+    act(() => course.tutor!.open())
+    renderPanel(world(counts, { status: 500 }))
+    await waitFor(() => expect(counts).toHaveLength(1))
+    act(() => course.tutor!.close())
+    act(() => course.tutor!.open())
+    await waitFor(() => expect(counts).toEqual([{ event: "open", first: true }, { event: "open", first: true }]))
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("sends nothing from a course without an account center", async () => {
+    course = makeCourse({ tutor: options })
+    const urls: string[] = []
+    const good = model("好")
+    act(() => course.tutor!.open())
+    renderPanel((async (url: RequestInfo | URL, init?: RequestInit) => (urls.push(String(url)), good(url, init))) as typeof fetch)
+    await ask("为什么？")
+    await answered()
+    expect(urls).toEqual(["https://api.deepseek.com/chat/completions"])
+  })
+})

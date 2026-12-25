@@ -1,6 +1,6 @@
 {
   "name": "jim-learn",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Jim 的课程系列共用的部分：账号中心（account.jimlin.me）、站点用的客户端核心、课程登记表、课程总入口，以及各门课共用的底座 kit",
   "license": "MIT",
   "author": "Lin Jie (linjiejim)",
@@ -110,6 +110,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p account --noEmit",
     "registry": "node scripts/registry.ts",
+    "stats": "node scripts/stats.ts",
     "check": "npm run typecheck && npm test && node scripts/registry.ts --check",
     "dev:account": "node account/dev/server.ts",
     "dev:hub": "vite --config hub/vite.config.ts",
